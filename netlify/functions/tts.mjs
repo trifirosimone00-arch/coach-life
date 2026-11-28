@@ -1,5 +1,4 @@
 // Voce naturale del coach: testo → audio WAV con Gemini (tramite Netlify AI Gateway).
-import { googleClient } from "../lib/llm.mjs";
 import { userFrom } from "../lib/auth.mjs";
 import { fail, body, env } from "../lib/http.mjs";
 
@@ -31,28 +30,44 @@ export default async (req) => {
   if (!text) return fail("Testo vuoto");
   const it = !b.lang || String(b.lang).startsWith("it");
   const prompt = it ? `Leggi in italiano, con voce calda ma decisa da allenatore personale, ritmo naturale: ${text}` : `Read clearly and slowly, with a friendly natural voice, for a language learner: ${text}`;
-  const ai = googleClient();
-  const voiceName = env("TTS_VOICE", it ? "Orus" : "Kore");
-  const models = [...new Set([process.env.TTS_MODEL, "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"].filter(Boolean))];
+  const key = env("COACH_GEMINI_KEY") || env("GEMINI_API_KEY");
+  if (!key) return fail("Voce non disponibile", 502);
+  const voice = env("TTS_VOICE", it ? "Orus" : "Kore");
+  const models = [...new Set([process.env.TTS_MODEL, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"].filter(Boolean))];
+  // I modelli nuovi vogliono voiceConfig.voice, quelli vecchi prebuiltVoiceConfig: provo entrambi.
+  const voiceConfigs = [{ voice }, { prebuiltVoiceConfig: { voiceName: voice } }];
   for (const model of models) {
-    try {
-      const res = await ai.models.generateContent({
-        model,
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: {
-          responseModalities: ["AUDIO"],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-        },
-      });
-      const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-      if (!part) throw new Error("Nessun audio");
-      const pcm = Buffer.from(part.inlineData.data, "base64");
-      const m = String(part.inlineData.mimeType || "").match(/rate=(\d+)/);
-      const out = wav(pcm, m ? Number(m[1]) : 24000);
-      return new Response(out, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
-    } catch (e) {
-      console.error("tts error", model, e?.status, String(e?.message || "").slice(0, 200));
-      if (e?.status && e.status !== 404 && e.status !== 400) break;
+    for (const voiceConfig of voiceConfigs) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig } },
+          }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          console.error("tts error", model, Object.keys(voiceConfig)[0], r.status, String(j?.error?.message || "").slice(0, 200));
+          if (r.status === 404) break; // modello non disponibile: passo al prossimo
+          continue;
+        }
+        const part = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+        if (!part) {
+          console.error("tts senza audio", model);
+          continue;
+        }
+        const raw = Buffer.from(part.inlineData.data, "base64");
+        const mt = String(part.inlineData.mimeType || "").toLowerCase();
+        const isWav = mt.includes("wav") || raw.subarray(0, 4).toString() === "RIFF";
+        const m = mt.match(/rate=(\d+)/);
+        const out = isWav ? raw : wav(raw, m ? Number(m[1]) : 24000);
+        console.log("tts ok", model, out.length + " byte");
+        return new Response(out, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
+      } catch (e) {
+        console.error("tts error", model, e?.message);
+      }
     }
   }
   return fail("Voce non disponibile", 502);
