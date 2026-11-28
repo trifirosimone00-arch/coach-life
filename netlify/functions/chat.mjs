@@ -4,7 +4,7 @@ import { getJSON, K } from "../lib/db.mjs";
 import { json, fail, body, siteUrl } from "../lib/http.mjs";
 import { nowParts } from "../lib/time.mjs";
 import { coachReply } from "../lib/coach.mjs";
-import { defaultPlan, defaultProfile, itemsForDate } from "../lib/plan.mjs";
+import { defaultPlan, defaultProfile, itemsForDate, workoutFor } from "../lib/plan.mjs";
 import { startJob } from "../lib/jobs.mjs";
 import { snapshot } from "../lib/snapshot.mjs";
 
@@ -21,9 +21,9 @@ export default async (req) => {
       const it = itemsForDate(plan, date).find((i) => i.id === b.activityId);
       if (it) {
         activity = { title: it.title, category: it.category };
-        if (it.workoutId) {
-          const w = plan.workouts.find((x) => x.id === it.workoutId);
-          if (w) activity.extra = `Scheda di oggi "${w.name}": ${w.exercises.map((e) => `${e.name} ${e.sets}x${e.reps}${e.weight ? " " + e.weight : ""}${e.rest ? " rec " + e.rest : ""}`).join("; ")}.`;
+        const w = workoutFor(plan, it, date);
+        if (w) {
+          activity.extra = `Scheda di oggi "${w.name}": ${w.exercises.map((e) => `${e.name} ${e.sets}x${e.reps}${e.weight ? " " + e.weight : ""}${e.rest ? " rec " + e.rest : ""}`).join("; ")}.`;
         }
         if (it.language) activity.extra = `Pratica di lingua: ${it.language}. Fai conversazione in quella lingua al suo livello e correggi.`;
       }

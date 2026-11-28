@@ -406,3 +406,48 @@ textarea.input { min-height: 96px; resize: vertical; line-height: 1.4; }
 .close-big { width: 44px; height: 44px; border-radius: 50%; background: var(--s2); display: grid; place-items: center; color: var(--text); flex: none; }
 .close-big svg { width: 24px; height: 24px; }
 .sheet .grab { padding: 6px 0; background-clip: content-box; touch-action: none; }
+
+/* ---------- Coach Life 2: sezioni nuove ---------- */
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--s2); color: var(--text); font-family: var(--display); font-weight: 700; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.avatar.on { background: var(--text); color: var(--bg); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ms-mini { background: var(--s1); border-radius: 16px; padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 4px; min-height: 92px; }
+.ms-mini b { font-family: var(--display); font-size: 16px; font-weight: 600; line-height: 1.15; }
+.ms-mini .tiny { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ms-state { font-size: 12.5px; font-weight: 600; }
+.ms-state.ok { color: var(--ok); }
+.ms-state.bad { color: var(--bad); }
+.coach-card { background: var(--s1); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+.coach-card .cc-who { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.coach-card .cc-who svg { width: 16px; height: 16px; }
+.next-step { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bar.ok > i { background: var(--ok); }
+.bar.bad > i { background: var(--bad); }
+.bar.now > i { background: var(--now); }
+.spin-s { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--s3); border-top-color: var(--text); border-radius: 50%; animation: rot 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+.course-row { display: block; width: 100%; text-align: left; }
+.file-drop { display: flex; align-items: center; gap: 10px; padding: 18px 14px; border: 1.5px dashed var(--line); border-radius: 14px; color: var(--muted); cursor: pointer; }
+.file-drop svg { width: 22px; height: 22px; flex: none; }
+.key-points { margin: 14px 0 0; padding-left: 20px; }
+.key-points li { margin-top: 8px; }
+.list-btn.unit.locked { opacity: 0.55; }
+.phase-track { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.phase-track button { padding: 8px 4px; border-radius: 10px; background: var(--s2); font-size: 12.5px; color: var(--muted); line-height: 1.15; }
+.phase-track button.past { color: var(--ok); }
+.phase-track button.on { background: var(--text); color: var(--bg); font-weight: 600; }
+.score-card .score { font-family: var(--display); font-size: 64px; font-weight: 700; line-height: 1; }
+.score-card .score small { font-size: 26px; color: var(--faint); }
+.switch { width: 44px; height: 26px; border-radius: 13px; background: var(--s3); position: relative; flex: none; transition: background 0.15s; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
+.switch.on { background: var(--ok); }
+.switch.on i { transform: translateX(18px); background: var(--bg); }
+.rp-thread { margin-top: 10px; }
+.rp-fix { display: block; margin-top: 6px; font-size: 13px; color: var(--now); }
+.rp-mic { width: 48px; height: 48px; border-radius: 50%; background: var(--text); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.rp-mic svg { width: 22px; height: 22px; }
+.rp-mic.rec { background: var(--bad); color: var(--bg); }
+.seg button svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 5px; }
+.course-row svg { width: 20px; height: 20px; flex: none; color: var(--faint); }
+a.btn { text-decoration: none; }
+.lang-head { margin-top: 12px; }
+.lang-head p { margin-top: 2px; }

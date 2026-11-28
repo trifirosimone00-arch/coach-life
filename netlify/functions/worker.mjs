@@ -4,6 +4,7 @@ import { body } from "../lib/http.mjs";
 import { generatePlan, generateReport, generateAdapt } from "../lib/coach.mjs";
 import { sendPush } from "../lib/push.mjs";
 import { workerSecret } from "../lib/jobs.mjs";
+import { buildCourse } from "../lib/grow.mjs";
 
 export default async (req) => {
   if (req.headers.get("x-worker-secret") !== workerSecret()) return;
@@ -18,7 +19,11 @@ export default async (req) => {
     } else if (job === "weekly" || job === "monthly") {
       const r = await generateReport(uid, job);
       await setJSON(K.job(uid), { job, status: "done", ts: Date.now() });
-      await sendPush(uid, { body: r.notification || (job === "weekly" ? "Il report della settimana è pronto 📊" : "Il resoconto del mese è pronto 📊"), tag: job, url: "/#progressi" });
+      await sendPush(uid, { body: r.notification || (job === "weekly" ? "Il report della settimana è pronto 📊" : "Il resoconto del mese è pronto 📊"), tag: job, url: "/#tu" });
+    } else if (job === "course") {
+      const c = await buildCourse(uid, b.courseId);
+      await setJSON(K.job(uid), { job, status: "done", ts: Date.now() });
+      await sendPush(uid, { body: `Il corso "${c.title}" è pronto: ${c.units.length} unità con quiz. Si studia.`, tag: "course", url: "/#studio" });
     } else if (job === "adapt") {
       const prop = await generateAdapt(uid);
       await setJSON(K.job(uid), { job, status: "done", ts: Date.now() });

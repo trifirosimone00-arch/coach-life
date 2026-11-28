@@ -160,7 +160,9 @@ const ACTIONS = {
     const it = findItem(el.dataset.id, el.dataset.date);
     await setStatus(el.dataset.id, el.dataset.date, "skipped", { reason });
     closeSheet();
-    sendChat(`Ho saltato "${it?.title}"${reason ? ": " + reason : ""}. Quando lo recupero?`);
+    // la giornata si riorganizza: proposta in home da confermare con Sì
+    if ((el.dataset.date || S.data.today) === S.data.today) await act("replan", { itemId: el.dataset.id, date: S.data.today }, { quiet: true }).catch(() => {});
+    window.scrollTo({ top: 0, behavior: "smooth" });
   },
   markDone(el) {
     S.sheet.props.mode = "done";
@@ -254,7 +256,8 @@ const ACTIONS = {
   quickLog(el) {
     const back = el.dataset?.back;
     if (back === "checkin") S._checkinDraft = clone(S.draft);
-    S.draft = { type: el.dataset?.type || "spesa", category: !el.dataset?.type || el.dataset.type === "spesa" ? "cibo" : "" };
+    const ty = el.dataset?.type || "spesa";
+    S.draft = { type: ty, category: ty === "spesa" ? "cibo" : ty === "entrata" ? "lavoro" : "" };
     openSheet("quickLog", { back });
     S._returnTo = back || null;
   },
@@ -266,7 +269,8 @@ const ACTIONS = {
     if (d.type === "tesi") e.unit = "pagine";
     if (d.type === "progetto") e.unit = "ore";
     if (d.type === "corsa") e.meta = { minutes: d.minutes };
-    if (["spesa", "entrata", "risparmio", "sonno", "corsa", "peso", "studio", "tesi", "lingua", "progetto"].includes(d.type) && !(Number(d.value) > 0)) return toast("Inserisci un valore");
+    if (d.type === "proteine") e.unit = "g";
+    if (["spesa", "entrata", "risparmio", "sonno", "corsa", "peso", "studio", "tesi", "lingua", "progetto", "proteine"].includes(d.type) && !(Number(d.value) > 0)) return toast("Inserisci un valore");
     await act("log", { entries: [e] });
     toast("Registrato");
     if (S._returnTo === "checkin") {

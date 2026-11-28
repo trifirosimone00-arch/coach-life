@@ -17,9 +17,9 @@ export async function setItemStatus(uid, { date, itemId, status, rating, note, r
   const tz = profile.tz || "Europe/Rome";
   const now = nowParts(tz);
   date = date || now.date;
-  const item = itemsForDate(plan, date).find((i) => i.id === itemId);
-  if (!item) throw new Error("Attività non trovata per questa data");
   const day = await getDay(uid, date);
+  const item = itemsForDate(plan, date, day).find((i) => i.id === itemId);
+  if (!item) throw new Error("Attività non trovata per questa data");
   const prev = day.items[itemId] || {};
   const cur = { ...prev, updatedAt: Date.now() };
   let delta = 0;
@@ -130,7 +130,12 @@ export async function editRoutine(uid, ops) {
   return update(K.plan(uid), defaultPlan, (p) => applyRoutineOps(p, ops));
 }
 
-export async function addProposal(uid, { summary, ops, reason }) {
+export async function addProposal(uid, { summary, ops, reason, kind, date, moves, tasks }) {
+  if (kind === "today") {
+    const prop = { id: shortId("p"), kind: "today", date, summary: String(summary || "").slice(0, 600), reason: String(reason || "").slice(0, 300), moves: moves || [], tasks: tasks || [], ops: [], ts: Date.now() };
+    await update(K.pending(uid), [], (list) => [prop, ...list].slice(0, 10));
+    return prop;
+  }
   const prop = { id: shortId("p"), summary: String(summary || "").slice(0, 600), reason: String(reason || "").slice(0, 300), ops: ops || [], ts: Date.now() };
   await update(K.pending(uid), [], (list) => [prop, ...list].slice(0, 10));
   return prop;
@@ -143,8 +148,27 @@ export async function resolveProposal(uid, id, accept) {
     return list.filter((p) => p.id !== id);
   });
   if (!prop) throw new Error("Proposta non trovata");
-  if (accept) await editRoutine(uid, prop.ops);
+  if (accept && prop.kind === "today") await applyTodayProposal(uid, prop);
+  else if (accept) await editRoutine(uid, prop.ops);
   return prop;
+}
+
+// Applica gli spostamenti decisi solo per un giorno (e gli eventuali recuperi a domani).
+export async function applyTodayProposal(uid, prop) {
+  const date = prop.date;
+  await update(K.day(uid, date), defaultDay, (d) => {
+    d.overrides = d.overrides || {};
+    for (const m of prop.moves || []) {
+      if (m.remove) d.overrides[m.itemId] = { removed: true };
+      else d.overrides[m.itemId] = { start: m.start, end: m.end ?? null, short: !!m.short };
+      const st = d.items[m.itemId] || {};
+      // l'attività torna da fare: verrà notificata di nuovo al nuovo orario
+      d.items[m.itemId] = { skipPenalty: st.skipPenalty, startBonus: st.startBonus, movedAt: Date.now() };
+    }
+    return d;
+  });
+  // Recuperi spostati a un altro giorno: l'originale di oggi resta "saltata".
+  for (const t of prop.tasks || []) await addTask(uid, t);
 }
 
 export async function remember(uid, facts) {

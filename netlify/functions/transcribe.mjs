@@ -27,13 +27,18 @@ export default async (req) => {
   if (buf.length < 1000) return fail("Audio troppo corto", 400);
   if (buf.length > 8_000_000) return fail("Audio troppo lungo (max ~3 minuti)", 400);
   const data = buf.toString("base64");
+  // Nella pratica di lingua il messaggio è nella lingua che si studia
+  const lang = new URL(req.url).searchParams.get("lang");
+  const prompt = lang && lang !== "it"
+    ? `Trascrivi esattamente questo messaggio vocale. È uno studente italiano che parla in lingua straniera (codice ${lang}) per esercitarsi: scrivi le parole così come le dice, senza correggere gli errori. Restituisci SOLO il testo trascritto. Se non si sente niente, restituisci una stringa vuota.`
+    : PROMPT;
   const ai = new GoogleGenAI({});
   let lastErr;
   for (const mimeType of mimeCandidates(req.headers.get("content-type"))) {
     try {
       const res = await ai.models.generateContent({
         model: env("TRANSCRIBE_MODEL", "gemini-2.5-flash"),
-        contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: PROMPT }] }],
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: prompt }] }],
         config: { temperature: 0 },
       });
       const text = (res.text || "").trim().replace(/^["“]|["”]$/g, "");

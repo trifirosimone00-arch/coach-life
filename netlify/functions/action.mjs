@@ -10,9 +10,10 @@ import {
   setItemStatus, addTask, updateTask, deleteTask, editRoutine, resolveProposal, forget, setDayOff, appendChat,
 } from "../lib/actions.mjs";
 import { startJob } from "../lib/jobs.mjs";
+import { replanForItem } from "../lib/replan.mjs";
 import { snapshot } from "../lib/snapshot.mjs";
 
-const SECTIONS = ["workouts", "smoking", "budget", "study", "goals", "importantDates", "water", "languages", "challenges"];
+const SECTIONS = ["workouts", "smoking", "budget", "study", "goals", "importantDates", "water", "languages", "challenges", "missions", "body", "modules"];
 
 async function handle(uid, b, req) {
   const profile = await getJSON(K.profile(uid), defaultProfile);
@@ -46,6 +47,35 @@ async function handle(uid, b, req) {
       await setJSON(K.plan(uid), { ...normPlan({ ...plan, [b.section]: b.data }, plan), status: plan.status });
       break;
     }
+    case "replan":
+      extra.result = await replanForItem(uid, b.itemId, b.date);
+      break;
+    case "mission.step": {
+      await update(K.plan(uid), defaultPlan, (p) => {
+        const m = (p.missions || []).find((x) => x.id === b.missionId);
+        const st = m?.steps.find((x) => x.id === b.stepId);
+        if (!st) throw new Error("Tappa non trovata");
+        st.done = b.done === undefined ? !st.done : !!b.done;
+        st.doneAt = st.done ? Date.now() : null;
+        m.done = m.steps.length > 0 && m.steps.every((x) => x.done);
+        extra.result = { done: st.done, missionDone: m.done };
+        return p;
+      });
+      if (extra.result.done) await addPoints(uid, extra.result.missionDone ? 100 : 10, extra.result.missionDone ? "Missione compiuta" : "Tappa di una missione");
+      break;
+    }
+    case "mission.delete":
+      await update(K.plan(uid), defaultPlan, (p) => {
+        p.missions = (p.missions || []).filter((x) => x.id !== b.missionId);
+        return p;
+      });
+      break;
+    case "body.phase":
+      await update(K.plan(uid), defaultPlan, (p) => {
+        if (p.body) p.body.phase = b.phase;
+        return p;
+      });
+      break;
     case "proposal":
       extra.result = await resolveProposal(uid, b.id, !!b.accept);
       break;

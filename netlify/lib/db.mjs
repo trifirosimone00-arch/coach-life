@@ -51,6 +51,8 @@ export const K = {
   learn: (uid) => `users/${uid}/learn`,
   reports: (uid) => `users/${uid}/reports`,
   job: (uid) => `users/${uid}/job`,
+  courses: (uid) => `users/${uid}/courses`,
+  courseText: (uid, id) => `users/${uid}/course-text/${id}`,
 };
 
 export function uid() {

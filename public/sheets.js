@@ -133,13 +133,14 @@ const SHEETS = {
       const types = [
         ["sigaretta", "Sigaretta"], ["spesa", "Spesa"], ["entrata", "Entrata"], ["risparmio", "Risparmio"], ["pasto", "Pasto"], ["acqua", "Acqua"],
         ["sonno", "Sonno"], ["corsa", "Corsa"], ["allenamento", "Allenamento"], ["studio", "Studio"], ["tesi", "Tesi"], ["lingua", "Lingua"],
-        ["progetto", "Progetto"], ["lavoro", "Task lavoro"], ["peso", "Peso"], ["umore", "Umore"],
+        ["progetto", "Progetto"], ["lavoro", "Task lavoro"], ["peso", "Peso"], ["proteine", "Proteine"], ["umore", "Umore"],
       ];
       let f = "";
       const num = (label, ph = "") => field(label, bindInput("value", "number", `placeholder="${ph}"`));
       const note = (label, ph = "") => field(label, bindInput("note", "text", `placeholder="${ph}"`));
       if (t === "spesa") f = num("Quanto (€)", "Es. 12,50") + `<div class="chips">${EXP_CATS.map((c) => `<button class="chip${S.draft.category === c ? " on" : ""}" data-act="draftSet" data-path="category" data-v="${c}">${c}</button>`).join("")}</div>` + note("Cosa", "Es. pranzo");
-      else if (t === "entrata") f = num("Quanto (€)") + note("Da dove", "Es. stipendio, progetto");
+      else if (t === "entrata") f = num("Quanto (€)") + `<div class="chips">${INCOME_CATS.map((c) => `<button class="chip${S.draft.category === c ? " on" : ""}" data-act="draftSet" data-path="category" data-v="${c}">${c}</button>`).join("")}</div>` + note("Da dove", "Es. SmartSwitch, cliente Rossi");
+      else if (t === "proteine") f = num("Grammi di proteine", "Es. 30") + note("Da cosa", "Es. yogurt greco");
       else if (t === "risparmio") f = num("Quanto hai messo da parte (€)") + note("Per cosa", "");
       else if (t === "pasto") f = note("Cosa hai mangiato", "Es. pasta al tonno e insalata") + `<p class="small muted">Voto</p><div class="chips">${[1, 2, 3, 4, 5].map((n) => `<button class="chip${S.draft.value === n ? " on" : ""}" data-act="draftSet" data-path="value" data-v="${n}" data-num>${n}</button>`).join("")}</div>`;
       else if (t === "sonno") f = num("Ore dormite", "Es. 7,5");

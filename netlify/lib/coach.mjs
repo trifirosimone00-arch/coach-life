@@ -10,6 +10,7 @@ import {
 import {
   setItemStatus, addTask, updateTask, deleteTask, editRoutine, addProposal, remember, forget, appendChat, setDayOff,
 } from "./actions.mjs";
+import { missionsForContext, coursesForContext, createMission, replanMission } from "./grow.mjs";
 
 export const MODEL_CHAT = () => env("COACH_MODEL", "claude-haiku-5-5");
 export const MODEL_SMART = () => env("COACH_MODEL_SMART", "claude-sonnet-5-5");
@@ -52,7 +53,7 @@ export async function buildContext(uid, opts = {}) {
   const monthLogs = logs.filter((l) => l.date.startsWith(now.month));
   const month = summarizeLogs(monthLogs, plan, now.month + "-01", today);
   const lv = levelOf(game.points);
-  const todayItems = itemsForDate(plan, today);
+  const todayItems = itemsForDate(plan, today, day);
   const tomorrow = addDays(today, 1);
   const tomorrowItems = itemsForDate(plan, tomorrow);
   const upcoming = (plan.tasks || []).filter((t) => !t.done && t.date && t.date > tomorrow && t.date <= addDays(today, 21));
@@ -114,6 +115,17 @@ export async function buildContext(uid, opts = {}) {
   lines.push(`\nGIOCO: ${game.points} punti, livello ${lv.level} (${lv.name}), serie attuale ${game.streak} giorni (record ${game.best}).`);
   if (insights.length)
     lines.push(`\nATTIVITÀ SALTATE SPESSO (ultime 2 settimane):\n${insights.map((c) => `- [${c.id}] ${c.title}: pianificata ${c.planned}, fatta ${c.done}, saltata ${c.skipped}, ignorata ${c.missed}${c.reasons.length ? ". Motivi: " + c.reasons.join("; ") : ""}`).join("\n")}`);
+  const ms = missionsForContext(plan, today);
+  if (ms) lines.push(`\nMISSIONI (obiettivi con scadenza e tabella di marcia):\n${ms}`);
+  if (plan.body) {
+    const bd = plan.body;
+    const w = logs.filter((l) => l.type === "peso").slice(-1)[0];
+    const prot = logs.filter((l) => l.type === "proteine" && l.date === today).reduce((a, l) => a + (l.value || 0), 0);
+    lines.push(`\nCORPO: obiettivo ${bd.goal}${bd.focus ? " (" + bd.focus + ")" : ""}, fase ${bd.phase}${bd.limitation ? `, limitazione: ${bd.limitation}${bd.limitationUntil ? " fino al " + bd.limitationUntil : ""}` : ""}. Peso: partenza ${bd.weightStart ?? "?"} kg${w ? `, ultimo ${w.value} kg (${w.date})` : ""}${bd.weightGoal ? `, obiettivo ${bd.weightGoal} kg` : ""}. Proteine oggi ${prot} g${bd.proteinTarget ? " su " + bd.proteinTarget : ""}.${bd.phase === "limitata" ? " In questa fase niente esercizi che coinvolgono la parte infortunata." : ""}`);
+  }
+  const courses = await getJSON(K.courses(uid), []);
+  const cs = coursesForContext(courses);
+  if (cs) lines.push(`\nCORSI DI STUDIO:\n${cs}`);
   if (pending.length) lines.push(`\nPROPOSTE IN ATTESA DI APPROVAZIONE:\n${pending.map((p) => `- ${p.summary}`).join("\n")}`);
 
   return { text: lines.join("\n"), profile, plan, game, now, tz };
@@ -135,7 +147,9 @@ COME LAVORI:
 - Gli id tra parentesi quadre nel contesto servono solo a te per gli strumenti: non mostrarli mai alla persona.
 - COMMISSIONI, IMPEGNI E DECISIONI: quando la persona dice che deve fare qualcosa (una commissione, un appuntamento, una scadenza, una cosa da fare in casa, per lavoro, con il partner o gli amici), guarda la sua agenda e proponi il momento migliore considerando: tempo per arrivarci e distanza (chiedi dove si trova o dov'è il posto se non lo sai), orari di apertura del posto (se serve cercali con web_search), urgenza e scadenza, e il fatto di non sacrificare le attività importanti. Rispondi con LA SCELTA MIGLIORE + UN'ALTERNATIVA, ognuna con il perché in una riga. Quando la persona conferma ("ok", "va bene", "mettila"), aggiungila con add_task (data, ora inizio e fine). Se dice esplicitamente "mettila tu" o simili, aggiungila subito.
 - Se la persona ti chiede di cambiare la routine (spostare, aggiungere, togliere attività) fallo subito con edit_routine. Se invece l'idea è tua (es. vedi che salta spesso qualcosa, o è stanca), NON cambiare: usa propose_routine_changes e la persona approverà dall'app.
-- Se un'attività viene saltata: prendi atto (i punti tolti li gestisce l'app), chiedi il motivo se non c'è e proponi subito quando recuperarla (con add_task se accetta).
+- Se un'attività viene saltata: prendi atto (i punti tolti li gestisce l'app), chiedi il motivo se non c'è e RIORGANIZZA LA GIORNATA: con propose_today_changes proponi dove spostarla oggi (in un buco libero, anche in versione corta) o se recuperarla domani. La persona conferma dalla home con Sì.
+- MISSIONI: sono gli obiettivi con scadenza (esami, tesi, trasferimenti, forma fisica...) divisi in tappe datate. Se la persona ne nomina uno nuovo con una scadenza, crealo con create_mission (le tappe le calcola l'app all'indietro dalla scadenza). Quando dice di aver fatto una tappa, spuntala con update_mission_step. Se una missione è INDIETRO, dillo chiaro e proponi come recuperare (anche replan_mission per ridistribuire le tappe).
+- CORPO: rispetta sempre la fase. In fase "limitata" per un infortunio non proporre mai esercizi che coinvolgono la parte infortunata e ricorda di seguire l'ortopedico o il fisioterapista.
 - Quando impari qualcosa di stabile e utile sulla persona (abitudini, preferenze, persone importanti, vincoli, obiettivi) salvalo con remember. Non salvare cose banali o momentanee.
 - Per vedere i dettagli di una sezione del piano (schede palestra, budget, studio, obiettivi, sigarette...) usa get_plan_section prima di modificarla con update_plan_section, così non perdi niente.
 - Sfide: ogni tanto proponi una sfida settimanale concreta e misurabile e, se la accetta, creala con add_challenge. Aggiorna i progressi con update_challenge.
@@ -158,7 +172,7 @@ COME LAVORI:
 }
 
 // ----- Strumenti -----
-const SECTION_NAMES = ["workouts", "smoking", "budget", "study", "goals", "importantDates", "water", "languages", "challenges", "tasks"];
+const SECTION_NAMES = ["workouts", "smoking", "budget", "study", "goals", "importantDates", "water", "languages", "challenges", "tasks", "missions", "body", "modules"];
 
 const TOOLS = [
   {
@@ -302,6 +316,37 @@ const TOOLS = [
   },
 ];
 
+TOOLS.push(
+  {
+    name: "propose_today_changes",
+    description: "Propone di spostare SOLO PER OGGI attività dell'agenda (la persona conferma dalla home). moves: [{activity_id, start HH:MM, end HH:MM, short (true se versione corta)}] oppure {activity_id, remove:true}; tasks: impegni di recupero per altri giorni [{title,date,start,end,category}]. summary: frase breve nel tuo tono, es. 'Palestra saltata: l'ho spostata alle 18:30, va bene?'.",
+    input_schema: {
+      type: "object",
+      properties: {
+        summary: { type: "string" },
+        moves: { type: "array", items: { type: "object", properties: { activity_id: { type: "string" }, start: { type: "string" }, end: { type: "string" }, short: { type: "boolean" }, remove: { type: "boolean" } }, required: ["activity_id"] } },
+        tasks: { type: "array", items: { type: "object" } },
+      },
+      required: ["summary"],
+    },
+  },
+  {
+    name: "create_mission",
+    description: "Crea una missione: un obiettivo con scadenza che l'app divide in tappe datate all'indietro fino a oggi. kind: esame, tesi, lingua, corpo, lavoro, soldi, altro. details: tutto quello che sai e che serve a pianificare (capitoli, argomenti, livello...).",
+    input_schema: { type: "object", properties: { title: { type: "string" }, kind: { type: "string" }, deadline: { type: "string", description: "YYYY-MM-DD" }, details: { type: "string" }, why: { type: "string" } }, required: ["title"] },
+  },
+  {
+    name: "update_mission_step",
+    description: "Segna una tappa di una missione come fatta (done=true) o da fare.",
+    input_schema: { type: "object", properties: { mission_id: { type: "string" }, step_id: { type: "string" }, done: { type: "boolean" } }, required: ["mission_id", "step_id"] },
+  },
+  {
+    name: "replan_mission",
+    description: "Ridistribuisce da oggi alla scadenza le tappe non ancora fatte di una missione in ritardo.",
+    input_schema: { type: "object", properties: { mission_id: { type: "string" } }, required: ["mission_id"] },
+  }
+);
+
 const INTERVIEW_TOOLS = [
   TOOLS.find((t) => t.name === "remember"),
   {
@@ -352,6 +397,40 @@ async function execTool(uid, ctx, name, input, effects) {
       effects.push({ type: "proposal", proposal: pr });
       return { ok: true, note: "Proposta mostrata nell'app, in attesa di approvazione." };
     }
+    case "propose_today_changes": {
+      const pr = await addProposal(uid, {
+        kind: "today",
+        date: ctx.now.date,
+        summary: input.summary,
+        moves: (input.moves || []).map((m) => ({ itemId: m.activity_id, start: m.start, end: m.end, short: !!m.short, remove: !!m.remove })),
+        tasks: input.tasks || [],
+      });
+      effects.push({ type: "proposal", proposal: pr });
+      return { ok: true, note: "Proposta mostrata in home: la persona conferma con Sì." };
+    }
+    case "create_mission": {
+      const m = await createMission(uid, input);
+      effects.push({ type: "mission" });
+      return { ok: true, id: m.id, steps: m.steps.length, first: m.steps[0] };
+    }
+    case "update_mission_step": {
+      await update(K.plan(uid), defaultPlan, (p) => {
+        const m = (p.missions || []).find((x) => x.id === input.mission_id);
+        const st = m?.steps.find((x) => x.id === input.step_id);
+        if (!st) throw new Error("Tappa non trovata");
+        st.done = input.done !== false;
+        st.doneAt = st.done ? Date.now() : null;
+        m.done = m.steps.every((x) => x.done);
+        return p;
+      });
+      if (input.done !== false) await addPoints(uid, 10, "Tappa di una missione");
+      effects.push({ type: "mission" });
+      return { ok: true };
+    }
+    case "replan_mission":
+      await replanMission(uid, input.mission_id);
+      effects.push({ type: "mission" });
+      return { ok: true };
     case "get_plan_section": {
       const plan = await getJSON(K.plan(uid), defaultPlan);
       return plan[input.section] ?? null;
@@ -648,7 +727,7 @@ export async function generateReport(uid, kind = "weekly") {
   const diary = [];
   for (let d = from; d <= today; d = addDays(d, 1)) {
     const day = await getJSON(K.day(uid, d), null);
-    const items = itemsForDate(ctx.plan, d);
+    const items = itemsForDate(ctx.plan, d, day).filter((i) => i.kind !== "morning");
     planned += items.length;
     if (day) {
       done += items.filter((i) => day.items[i.id]?.status === "done").length;
@@ -656,7 +735,8 @@ export async function generateReport(uid, kind = "weekly") {
       if (day.checkin) diary.push({ date: d, ...day.checkin });
     }
   }
-  const system = `Sei Coach Life. Scrivi il ${kind === "monthly" ? "resoconto di fine mese" : "report della settimana"} per la persona, nel tono scelto (${ctx.profile.settings?.tone || "severo"}). Struttura: un titolo breve; poi sezioni brevi in markdown: "Com'è andata" (2-3 frasi oneste), "I numeri" (elenco puntato con i dati principali: attività fatte, sigarette vs limite e soldi risparmiati, studio, allenamenti, sonno, spese vs budget, risparmio), "Bene" (max 3 punti), "Da migliorare" (max 3 punti), "Prossimo passo" (1-2 azioni concrete). Se vedi attività saltate spesso, proponi una modifica alla routine con propose_routine_changes. Proponi 1-2 sfide per la prossima settimana con add_challenge (solo nel report settimanale). Chiudi chiamando save_report.`;
+  const score = planned ? Math.round((done / planned) * 100) : 0;
+  const system = `Sei Coach Life. Scrivi il ${kind === "monthly" ? "resoconto di fine mese" : "report della settimana"} per la persona, nel tono scelto (${ctx.profile.settings?.tone || "severo"}). Struttura: un titolo breve; poi la riga "**Voto della settimana: ${score}%**" seguita da un giudizio SINCERO di una frase (niente complimenti se non meritati: se è andata male dillo chiaro, e dì cosa ha pesato di più); poi sezioni brevi in markdown: "Com'è andata" (2-3 frasi oneste), "Missioni" (per ogni missione: in linea o indietro e di quanto), "I numeri" (elenco puntato con i dati principali: attività fatte, sigarette vs limite e soldi risparmiati, studio, allenamenti, sonno, spese vs budget, risparmio), "Bene" (max 3 punti), "Da migliorare" (max 3 punti), "Prossimo passo" (1-2 azioni concrete). Se vedi attività saltate spesso, proponi una modifica alla routine con propose_routine_changes. Proponi 1-2 sfide per la prossima settimana con add_challenge (solo nel report settimanale). Chiudi chiamando save_report.`;
   const user = `CONTESTO:\n${ctx.text}\n\nPERIODO ${from} → ${today}\nAttività: pianificate ${planned}, fatte ${done}, saltate ${skipped}.\nStatistiche: ${JSON.stringify(sum)}\nRisparmio fumo nel periodo: ${JSON.stringify(sav)}\nDiario serale: ${JSON.stringify(diary).slice(0, 6000)}`;
   let report = null;
   const effects = [];
@@ -682,7 +762,7 @@ export async function generateReport(uid, kind = "weekly") {
     },
   });
   if (!report) throw new Error("Report non generato");
-  const entry = { id: "rep" + Date.now().toString(36), kind, from, to: today, title: report.title, text: report.text, ts: Date.now() };
+  const entry = { id: "rep" + Date.now().toString(36), kind, from, to: today, title: report.title, text: report.text, score, ts: Date.now() };
   await update(K.reports(uid), [], (list) => [entry, ...list].slice(0, 40));
   await appendChat(uid, [{ role: "assistant", text: `📊 ${report.title}\n\n${report.text}`, kind: "report" }]);
   return { entry, notification: report.notification };

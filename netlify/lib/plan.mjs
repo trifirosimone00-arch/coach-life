@@ -45,9 +45,26 @@ export function defaultPlan() {
     water: { enabled: false, everyHours: 2, from: "09:00", to: "17:30", days: [1, 2, 3, 4, 5] },
     languages: [],
     challenges: [],
+    modules: defaultModules(),
+    missions: [],
+    body: null,
     notes: "",
     updated: Date.now(),
   };
+}
+
+// Moduli che ogni persona può accendere o spegnere.
+export const MODULES = [
+  { id: "missioni", label: "Missioni", desc: "Obiettivi con scadenza divisi in tappe" },
+  { id: "studio", label: "Studio", desc: "Carica e studia, corsi ed esami" },
+  { id: "lingue", label: "Lingue", desc: "Lezioni e conversazioni a voce" },
+  { id: "corpo", label: "Corpo", desc: "Allenamento a fasi, peso e cibo" },
+  { id: "soldi", label: "Soldi", desc: "Entrate, spese, fisse e risparmi" },
+  { id: "fumo", label: "Fumo", desc: "Piano per ridurre le sigarette" },
+  { id: "acqua", label: "Acqua", desc: "Promemoria per bere" },
+];
+export function defaultModules() {
+  return { missioni: true, studio: true, lingue: true, corpo: true, soldi: true, fumo: false, acqua: false };
 }
 
 export function defaultGame() {
@@ -111,7 +128,8 @@ export function dayMin(h) {
 }
 
 // Tutte le cose in agenda per una data (routine + impegni singoli), ordinate per orario.
-export function itemsForDate(plan, date) {
+// Se si passa il giorno, si applicano gli spostamenti decisi solo per quel giorno (day.overrides).
+export function itemsForDate(plan, date, day = null) {
   const dow = dowOf(date);
   const routine = (plan.routine || [])
     .filter((a) => a.days.includes(dow))
@@ -119,7 +137,31 @@ export function itemsForDate(plan, date) {
   const tasks = (plan.tasks || [])
     .filter((t) => t.date === date)
     .map((t) => ({ ...t, type: "task", kind: "normal", points: 10 }));
-  return [...routine, ...tasks].sort((a, b) => dayMin(a.start) - dayMin(b.start));
+  let list = [...routine, ...tasks];
+  const ov = day?.overrides || {};
+  if (Object.keys(ov).length) {
+    list = list
+      .filter((it) => !ov[it.id]?.removed)
+      .map((it) => (ov[it.id] ? { ...it, start: ov[it.id].start || it.start, end: ov[it.id].end === undefined ? it.end : ov[it.id].end, moved: { from: it.start, short: !!ov[it.id].short } } : it));
+  }
+  return list.sort((a, b) => dayMin(a.start) - dayMin(b.start));
+}
+
+// Scheda di allenamento del giorno: quella collegata, oppure a rotazione tra le schede della fase attuale.
+export function workoutFor(plan, it, date) {
+  if (it.workoutId) {
+    const w = (plan.workouts || []).find((x) => x.id === it.workoutId);
+    if (w && (!w.phase || !plan.body || w.phase === plan.body.phase)) return w;
+  }
+  if (it.category !== "sport" && it.kind !== "workout") return null;
+  const phase = plan.body?.phase;
+  const list = (plan.workouts || []).filter((w) => (phase ? w.phase === phase : true));
+  const pool = list.length ? list : (plan.workouts || []).filter((w) => !w.phase);
+  if (!pool.length) return null;
+  const days = it.days || [dowOf(date)];
+  const idx = Math.max(0, days.indexOf(dowOf(date)));
+  const week = Math.floor(new Date(date + "T12:00:00Z").getTime() / (7 * 86400000));
+  return pool[(idx + week * days.length) % pool.length];
 }
 
 // Limite sigarette per una data, dal piano di riduzione.
@@ -135,7 +177,7 @@ export function smokingLimit(plan, date) {
 
 // ----- Giorno (stato attività, flag notifiche) -----
 export function defaultDay() {
-  return { items: {}, flags: {}, dayOff: false, checkin: null };
+  return { items: {}, flags: {}, dayOff: false, checkin: null, overrides: {} };
 }
 
 export async function getDay(uid, date) {
@@ -146,7 +188,7 @@ export async function getDay(uid, date) {
 export const LOG_TYPES = [
   "sigaretta", "voglia", "spesa", "entrata", "risparmio", "acqua", "pasto", "sonno", "peso",
   "allenamento", "serie", "corsa", "studio", "tesi", "lingua", "progetto", "umore", "energia",
-  "diario", "lavoro", "altro",
+  "diario", "lavoro", "proteine", "altro",
 ];
 
 export function normLog(l, tz) {
@@ -177,6 +219,14 @@ export async function addLogs(uid, tz, entries) {
   }
   for (const [m, list] of Object.entries(byMonth)) {
     await update(K.logs(uid, m), [], (cur) => [...cur, ...list]);
+  }
+  // I risparmi si sommano all'obiettivo di risparmio (es. San Diego)
+  const saved = out.filter((l) => l.type === "risparmio").reduce((a, l) => a + (l.value || 0), 0);
+  if (saved) {
+    await update(K.plan(uid), defaultPlan, (p) => {
+      if (p.budget?.savingsGoal) p.budget.savingsGoal.saved = +((Number(p.budget.savingsGoal.saved) || 0) + saved).toFixed(2);
+      return p;
+    });
   }
   return out;
 }
@@ -218,7 +268,7 @@ export async function addBadge(uid, badge) {
 export async function closeDay(uid, plan, date) {
   const day = await getDay(uid, date);
   if (day.flags.closed) return;
-  const items = itemsForDate(plan, date).filter((i) => i.kind !== "morning");
+  const items = itemsForDate(plan, date, day).filter((i) => i.kind !== "morning");
   const total = items.length;
   const done = items.filter((i) => day.items[i.id]?.status === "done").length;
   const ok = day.dayOff ? done >= Math.ceil(total * 0.3) : total === 0 ? true : done / total >= 0.6;
@@ -272,6 +322,11 @@ export function summarizeLogs(logs, plan, from, to) {
     spentTotal: expenses.reduce((s, l) => s + (l.value || 0), 0),
     spentByCat,
     income: by("entrata").reduce((s, l) => s + (l.value || 0), 0),
+    incomeByCat: by("entrata").reduce((acc, l) => {
+      const k = l.category || l.note || "altro";
+      acc[k] = (acc[k] || 0) + (l.value || 0);
+      return acc;
+    }, {}),
     saved: by("risparmio").reduce((s, l) => s + (l.value || 0), 0),
     sleepAvg: sleep.length ? +(sleep.reduce((a, b) => a + b, 0) / sleep.length).toFixed(1) : null,
     sleepPerDay: days.map((d) => logs.find((l) => l.type === "sonno" && l.date === d)?.value ?? null),
@@ -344,6 +399,7 @@ export function normPlan(p = {}, base = defaultPlan()) {
     id: w.id || shortId("w"),
     name: String(w.name || "Scheda").slice(0, 60),
     focus: String(w.focus || "").slice(0, 120),
+    phase: BODY_PHASES.includes(w.phase) ? w.phase : null,
     exercises: (w.exercises || []).map((e) => ({
       name: String(e.name || "Esercizio").slice(0, 60),
       sets: Number(e.sets) || 3,
@@ -371,7 +427,7 @@ export function normPlan(p = {}, base = defaultPlan()) {
     categories: Object.fromEntries(Object.entries(b.categories || {}).map(([k, v]) => [k, Number(v) || 0])),
     fixed: (b.fixed || []).map((f) => ({ id: f.id || shortId("f"), title: String(f.title || "Spesa fissa"), amount: Number(f.amount) || 0, day: Number(f.day) || 1, saving: !!f.saving })),
     savingsGoal: b.savingsGoal
-      ? { title: String(b.savingsGoal.title || "Obiettivo"), target: Number(b.savingsGoal.target) || 0, deadline: b.savingsGoal.deadline || null, monthly: Number(b.savingsGoal.monthly) || null }
+      ? { title: String(b.savingsGoal.title || "Obiettivo"), target: Number(b.savingsGoal.target) || 0, deadline: b.savingsGoal.deadline || null, monthly: Number(b.savingsGoal.monthly) || null, saved: Number(b.savingsGoal.saved) || 0 }
       : null,
   };
   const st = p.study || base.study || {};
@@ -424,8 +480,76 @@ export function normPlan(p = {}, base = defaultPlan()) {
     done: !!c.done,
     points: Number(c.points) || 30,
   }));
+  const mods = p.modules || base.modules || {};
+  plan.modules = { ...defaultModules(), ...Object.fromEntries(Object.entries(mods).map(([k, v]) => [k, !!v])) };
+  plan.missions = (p.missions || base.missions || []).map(normMission);
+  plan.body = normBody(p.body === undefined ? base.body : p.body);
   plan.updated = Date.now();
   return plan;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export const MISSION_KINDS = ["esame", "tesi", "lingua", "corpo", "lavoro", "soldi", "altro"];
+
+export function normMission(m = {}) {
+  return {
+    id: m.id || shortId("ms"),
+    title: String(m.title || "Missione").slice(0, 100),
+    kind: MISSION_KINDS.includes(m.kind) ? m.kind : "altro",
+    deadline: ISO.test(m.deadline || "") ? m.deadline : null,
+    start: ISO.test(m.start || "") ? m.start : null,
+    why: String(m.why || "").slice(0, 300),
+    details: String(m.details || "").slice(0, 2000),
+    courseId: m.courseId || null,
+    done: !!m.done,
+    steps: (m.steps || []).map((x) => ({
+      id: x.id || shortId("st"),
+      title: String(x.title || "Tappa").slice(0, 160),
+      due: ISO.test(x.due || "") ? x.due : null,
+      done: !!x.done,
+      doneAt: x.doneAt || null,
+    })).sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999"))),
+    created: m.created || Date.now(),
+  };
+}
+
+// A che punto è una missione rispetto alla tabella di marcia.
+export function missionStatus(m, today) {
+  const steps = m.steps || [];
+  const total = steps.length;
+  const done = steps.filter((s) => s.done).length;
+  const expected = steps.filter((s) => s.due && s.due <= today).length;
+  const next = steps.find((s) => !s.done) || null;
+  const firstLate = steps.find((s) => !s.done && s.due && s.due < today);
+  const daysLate = firstLate ? daysBetween(firstLate.due, today) : 0;
+  const daysLeft = m.deadline ? daysBetween(today, m.deadline) : null;
+  let state = "inLinea";
+  if (m.done || (total && done === total)) state = "fatta";
+  else if (daysLate > 0) state = "indietro";
+  else if (done > expected) state = "avanti";
+  return { total, done, expected, next, daysLate, daysLeft, state, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+
+// Corpo: obiettivo, fase (limitata per un infortunio, recupero, completa), dati di partenza.
+export const BODY_PHASES = ["limitata", "recupero", "completa"];
+export function normBody(b) {
+  if (!b) return null;
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  return {
+    goal: ["massa", "dimagrire", "forma", "fiato", "salute"].includes(b.goal) ? b.goal : "forma",
+    phase: BODY_PHASES.includes(b.phase) ? b.phase : "completa",
+    limitation: String(b.limitation || "").slice(0, 200),
+    limitationUntil: ISO.test(b.limitationUntil || "") ? b.limitationUntil : null,
+    background: String(b.background || "").slice(0, 300),
+    focus: String(b.focus || "").slice(0, 200),
+    height: num(b.height),
+    weightStart: num(b.weightStart),
+    weightGoal: num(b.weightGoal),
+    proteinTarget: num(b.proteinTarget),
+    daysPerWeek: num(b.daysPerWeek) || 4,
+    phaseNote: String(b.phaseNote || "").slice(0, 600),
+    updated: Date.now(),
+  };
 }
 
 export async function loadAll(uid) {

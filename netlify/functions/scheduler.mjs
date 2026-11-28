@@ -6,6 +6,7 @@ import { defaultProfile, defaultPlan, defaultDay, itemsForDate, smokingLimit, cl
 import { sendPush } from "../lib/push.mjs";
 import { appendChat } from "../lib/actions.mjs";
 import { startJob } from "../lib/jobs.mjs";
+import { replanForItem } from "../lib/replan.mjs";
 
 const START_WIN = 30; // minuti entro cui mandare la notifica di inizio
 const END_WIN = 60;
@@ -63,8 +64,9 @@ export async function processUser(uid, at, origin) {
   if (mins < 120) await closeDay(uid, plan, addDays(date, -1));
 
   const day = await getJSON(K.day(uid, date), defaultDay);
-  const items = itemsForDate(plan, date);
+  const items = itemsForDate(plan, date, day);
   const changes = {};
+  const replanIds = [];
   const flags = {};
   const sends = [];
   const chatLog = [];
@@ -134,6 +136,12 @@ export async function processUser(uid, at, origin) {
       chatLog.push(txt);
       ch.endAsked = true;
     }
+    // Ignorata del tutto: la giornata si riorganizza (massimo 3 volte al giorno)
+    const replans = Object.values(day.items).filter((x) => x.replanned).length + replanIds.length;
+    if (!status && st.notifiedAt && !st.replanned && !day.dayOff && it.kind !== "checkin" && it.category !== "sonno" && replans < 3 && mins >= (endM ?? startM + 30) + 20 && mins < (endM ?? startM + 30) + 120) {
+      ch.replanned = true;
+      replanIds.push(it.id);
+    }
     if (Object.keys(ch).length) changes[it.id] = ch;
   }
 
@@ -161,13 +169,13 @@ export async function processUser(uid, at, origin) {
       const fd = Math.min(f.day, last);
       const key = `fixed-${f.id}`;
       if (fd === dom && !day.flags[key]) {
-        push(f.saving ? `Oggi metti da parte ${f.amount} ${b.currency || "€"}: ${f.title}. Subito, prima di spenderli.` : `Oggi scade: ${f.title} (${f.amount} ${b.currency || "€"}).`, null, { tag: key, url: "/#progressi" });
+        push(f.saving ? `Oggi metti da parte ${f.amount} ${b.currency || "€"}: ${f.title}. Subito, prima di spenderli.` : `Oggi scade: ${f.title} (${f.amount} ${b.currency || "€"}).`, null, { tag: key, url: "/#soldi" });
         flags[key] = true;
       }
     }
     if (b.payday && Math.min(b.payday, last) === dom && !day.flags.payday) {
       const save = (b.fixed || []).filter((f) => f.saving).reduce((s2, f) => s2 + f.amount, 0);
-      push(`Giorno di stipendio. ${save ? `Prima cosa: metti da parte ${save} ${b.currency || "€"}.` : "Segna l'entrata e metti da parte qualcosa."}`, null, { tag: "payday", url: "/#progressi" });
+      push(`Giorno di stipendio. ${save ? `Prima cosa: metti da parte ${save} ${b.currency || "€"}.` : "Segna l'entrata e metti da parte qualcosa."}`, null, { tag: "payday", url: "/#soldi" });
       flags.payday = true;
     }
   }
@@ -218,6 +226,17 @@ export async function processUser(uid, at, origin) {
     d.flags = { ...d.flags, ...flags };
     return d;
   });
+  for (const id of replanIds) {
+    try {
+      const prop = await replanForItem(uid, id, date);
+      if (prop) {
+        sends.push({ body: prop.summary + " Apri e conferma.", tag: "replan-" + id, url: "/", renotify: true });
+        chatLog.push(prop.summary);
+      }
+    } catch (e) {
+      console.error("replan", e);
+    }
+  }
   for (const p of sends) await sendPush(uid, p);
   if (chatLog.length) await appendChat(uid, chatLog.map((text) => ({ role: "coach_push", text })));
 }

@@ -4,33 +4,10 @@ import { getJSON, update, K, shortId } from "../lib/db.mjs";
 import { json, fail, body } from "../lib/http.mjs";
 import { nowParts, addDays, weekStart } from "../lib/time.mjs";
 import { defaultPlan, defaultProfile, addPoints, addLogs } from "../lib/plan.mjs";
-import { anthropic, MODEL_CHAT } from "../lib/coach.mjs";
 import { snapshot } from "../lib/snapshot.mjs";
+import { generate } from "../lib/ai.mjs";
 
 const BOX_DAYS = [0, 1, 2, 4, 8, 16];
-
-async function generate(schemaName, schema, prompt) {
-  const tools = [{ name: schemaName, description: "Restituisce il contenuto richiesto.", input_schema: schema }];
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await anthropic().messages.create({
-      model: MODEL_CHAT(),
-      max_tokens: 4000,
-      tools,
-      messages: [{ role: "user", content: `${prompt}\n\nRispondi SOLO chiamando lo strumento "${schemaName}".` }],
-    });
-    const u = res.content.find((b) => b.type === "tool_use" && b.name === schemaName);
-    if (u) return u.input;
-    // ultima possibilità: JSON scritto nel testo
-    const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-    const m = text.match(/\{[\s\S]*\}/);
-    if (m) {
-      try {
-        return JSON.parse(m[0]);
-      } catch {}
-    }
-  }
-  throw new Error("Contenuto non generato, riprova");
-}
 
 function langInfo(plan, code) {
   return (plan.languages || []).find((l) => l.code === code) || { code, name: code, level: "A2", goal: "" };
@@ -107,6 +84,93 @@ export default async (req) => {
           await addPoints(uid, 5, `10 flashcard ${L.name}`);
           await addLogs(uid, profile.tz, [{ type: "lingua", value: 5, unit: "min", category: L.name, note: "Flashcard" }]);
         }
+      }
+    } else if (b.kind === "path") {
+      if (!cur.path || b.refresh) {
+        const r = await generate(
+          "path",
+          {
+            type: "object",
+            properties: {
+              lessons: { type: "array", items: { type: "object", properties: { title: { type: "string" }, situation: { type: "string" } }, required: ["title"] } },
+              scenarios: { type: "array", items: { type: "object", properties: { title: { type: "string" }, role: { type: "string", description: "chi interpreta il coach (es. barista)" }, setting: { type: "string" } }, required: ["title", "role"] } },
+            },
+            required: ["lessons", "scenarios"],
+          },
+          `${who} Crea un percorso di 30 lezioni brevi (15-20 minuti) in ${L.name}, dalla più facile alla più difficile, pensate per chi parte dal livello indicato e vuole arrivare a cavarsela${L.goal ? " per: " + L.goal : " nella vita quotidiana"}. Ogni lezione ha un titolo in italiano e la situazione pratica che prepara. Poi crea 8 scenari di conversazione realistici legati all'obiettivo (es. ordinare al bar, affittare una stanza, dal medico), con il ruolo che interpreta il coach.`
+        );
+        cur.path = { lessons: (r.lessons || []).slice(0, 40).map((x, i) => ({ n: i + 1, title: x.title, situation: x.situation || "" })), scenarios: (r.scenarios || []).slice(0, 12).map((x, i) => ({ id: "sc" + (i + 1), ...x })), ts: Date.now() };
+        cur.lessons = {};
+      }
+    } else if (b.kind === "lesson") {
+      const n = Number(b.n) || 1;
+      const meta = cur.path?.lessons?.find((x) => x.n === n);
+      if (!meta) return fail("Lezione non trovata");
+      cur.lessons = cur.lessons || {};
+      if (!cur.lessons[n]?.content || b.refresh) {
+        const prev = (cur.path.lessons || []).filter((x) => x.n < n).slice(-5).map((x) => x.title).join(", ");
+        const c = await generate(
+          "lesson",
+          {
+            type: "object",
+            properties: {
+              intro: { type: "string", description: "1-2 frasi in italiano: cosa impari e perché ti serve" },
+              vocab: { type: "array", items: { type: "object", properties: { word: { type: "string" }, it: { type: "string" }, pron: { type: "string", description: "pronuncia semplificata per italiani" } }, required: ["word", "it"] } },
+              phrases: { type: "array", items: { type: "object", properties: { text: { type: "string" }, it: { type: "string" }, pron: { type: "string" } }, required: ["text", "it"] } },
+              dialogue: { type: "array", items: { type: "object", properties: { who: { type: "string" }, text: { type: "string" }, it: { type: "string" } }, required: ["who", "text", "it"] } },
+              tip: { type: "string", description: "una regola di grammatica o pronuncia spiegata semplice in italiano, con esempio" },
+              quiz: { type: "array", items: { type: "object", properties: { q: { type: "string" }, options: { type: "array", items: { type: "string" } }, answer: { type: "number" }, explain: { type: "string" } }, required: ["q", "options", "answer", "explain"] } },
+            },
+            required: ["vocab", "phrases", "dialogue", "quiz"],
+          },
+          `${who} Lezione ${n} di ${L.name}: "${meta.title}" (situazione: ${meta.situation || meta.title}). Lezioni precedenti: ${prev || "nessuna"}. Crea: 8-10 parole utili con traduzione e pronuncia semplificata, 6 frasi pronte da usare, un dialogo breve (6-8 battute) nella situazione con traduzione, un consiglio di grammatica o pronuncia semplice, e un quiz di 6 domande (4 opzioni) per verificare. Tutto adatto al livello: frasi corte e parole frequenti.`,
+          { maxTokens: 4000 }
+        );
+        cur.lessons[n] = { ...(cur.lessons[n] || {}), content: c };
+      }
+    } else if (b.kind === "lessonResult") {
+      const n = Number(b.n) || 1;
+      cur.lessons = cur.lessons || {};
+      const l = (cur.lessons[n] ||= {});
+      const ratio = (Number(b.score) || 0) / Math.max(1, Number(b.total) || 1);
+      const first = !l.done && ratio >= 0.6;
+      l.best = Math.max(l.best || 0, ratio);
+      if (ratio >= 0.6) l.done = true;
+      if (first) {
+        await addPoints(uid, 10, `Lezione ${n} di ${L.name}`);
+        await addLogs(uid, profile.tz, [{ type: "lingua", value: 15, unit: "min", category: L.name, note: `Lezione ${n}` }]);
+      }
+    } else if (b.kind === "roleplay") {
+      const sc = cur.path?.scenarios?.find((x) => x.id === b.scenarioId);
+      if (!sc) return fail("Scenario non trovato");
+      if (b.reset || !cur.roleplay || cur.roleplay.scenarioId !== sc.id) cur.roleplay = { scenarioId: sc.id, turns: [] };
+      const rp = cur.roleplay;
+      const userText = String(b.message || "").trim().slice(0, 600);
+      if (userText) rp.turns.push({ who: "me", text: userText });
+      const history = rp.turns.slice(-16).map((t) => `${t.who === "me" ? "STUDENTE" : "TU"}: ${t.text}`).join("\n");
+      const r = await generate(
+        "turn",
+        {
+          type: "object",
+          properties: {
+            reply: { type: "string", description: `la tua battuta in ${L.name}, breve e semplice, nel ruolo` },
+            it: { type: "string", description: "traduzione italiana della tua battuta" },
+            correction: { type: "string", description: "se lo studente ha sbagliato: frase corretta + spiegazione in 1 riga in italiano; altrimenti stringa vuota" },
+            hint: { type: "string", description: `un esempio di cosa potrebbe rispondere lo studente, in ${L.name}` },
+            done: { type: "boolean", description: "true se la scena è conclusa in modo naturale" },
+          },
+          required: ["reply", "it"],
+        },
+        `${who} Stai facendo una conversazione di pratica. Scena: "${sc.title}"${sc.setting ? ` (${sc.setting})` : ""}. Tu interpreti: ${sc.role}. Parla SOLO in ${L.name} nella battuta, con frasi corte e parole facili adatte al livello, e porta avanti la scena con una domanda. ${rp.turns.length ? "" : "Inizia tu la scena con la prima battuta."}\n\nConversazione finora:\n${history || "(inizio)"}`,
+        { maxTokens: 800 }
+      );
+      rp.turns.push({ who: "coach", text: r.reply, it: r.it || "", correction: r.correction || "", hint: r.hint || "" });
+      if (userText && r.correction) rp.turns[rp.turns.length - 2].correction = r.correction;
+      rp.done = !!r.done;
+      if (rp.done && !rp.awarded) {
+        rp.awarded = true;
+        await addPoints(uid, 10, `Conversazione: ${sc.title}`);
+        await addLogs(uid, profile.tz, [{ type: "lingua", value: 10, unit: "min", category: L.name, note: `Conversazione: ${sc.title}` }]);
       }
     } else if (b.kind === "deleteCard") {
       cur.deck = (cur.deck || []).filter((c) => c.id !== b.cardId);

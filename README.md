@@ -13,10 +13,21 @@ Il coach personale che ti organizza la giornata, ti scrive all'orario giusto, ti
 - **Modalità attività**: timer, scheda di allenamento con serie e pesi, coach in tempo reale.
 - **Giornata no**: niente solleciti e piano alleggerito.
 
+## Novità della versione 2
+
+- **Sezioni**: Oggi, Missioni, Studio, Corpo, Soldi (il profilo "Tu" e l'agenda si aprono dall'alto). Ogni persona accende solo i **moduli** che le servono (Tu → Moduli).
+- **Missioni**: obiettivi con scadenza divisi dall'AI in tappe datate all'indietro fino a oggi; stato "in linea / indietro di N giorni" e ricalcolo delle tappe.
+- **La giornata si riorganizza**: se salti o ignori un'attività, l'app trova un buco libero oggi (anche in versione corta) o la propone per domani; confermi con Sì dalla home. Gli spostamenti valgono solo per quel giorno.
+- **Carica e studia**: carichi PDF o testi, il corso viene diviso in unità con riassunti, regola, trucco per ricordare e quiz; un'unità si supera con il 60% e solo allora si apre la successiva; simulazione d'esame da 30 domande. Con la data d'esame il corso diventa una missione. Si possono anche collegare corsi esterni con un link.
+- **Lingue**: percorso di 30 lezioni dal proprio livello verso l'obiettivo, e conversazioni a voce in cui il coach interpreta l'altra persona e corregge.
+- **Corpo**: obiettivo e fasi (limitata per un infortunio, recupero, completa) con schede preparate per la fase, scheda del giorno a rotazione, proteine, peso.
+- **Soldi**: entrate per fonte, obiettivo di risparmio con quanto mettere da parte al mese, uscite fisse, budget.
+- **Voto della settimana**: percentuale onesta in Tu e nel report della domenica.
+
 ## Come è fatta
 
 - `public/`: l'app (PWA, HTML/CSS/JS senza build).
-- `netlify/functions/`: API (auth, stato, azioni, chat, voce, lingue, push), `scheduler` ogni 5 minuti e `worker` in background per piano e report.
+- `netlify/functions/`: API (auth, stato, azioni, chat, voce, lingue, missioni/corpo/corsi in `grow`, push), `scheduler` ogni 5 minuti e `worker` in background per piano, report e corsi.
 - `netlify/lib/`: logica condivisa. Dati su **Netlify Blobs**.
 - AI: SDK Anthropic (chat e piano) e OpenAI (trascrizione voce) tramite **Netlify AI Gateway**, senza chiavi da gestire.
 

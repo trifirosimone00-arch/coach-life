@@ -1,7 +1,10 @@
 // Gestione orari nel fuso dell'utente (default Europe/Rome).
 const DOW = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
-export function nowParts(tz = "Europe/Rome", at = new Date()) {
+// FAKE_NOW serve solo per le prove in locale (es. "2026-11-30T10:40:00+01:00").
+const realNow = () => (process.env.FAKE_NOW ? new Date(process.env.FAKE_NOW) : new Date());
+
+export function nowParts(tz = "Europe/Rome", at = realNow()) {
   const f = new Intl.DateTimeFormat("en-GB", {
     timeZone: tz,
     year: "numeric",
