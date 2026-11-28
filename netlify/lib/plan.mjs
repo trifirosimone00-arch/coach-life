@@ -567,3 +567,15 @@ export async function loadAll(uid) {
 export function currentWeek(date) {
   return weekStart(date);
 }
+
+// Avvio automatico scelto dalla persona (es. le uscite partono da sole all'orario).
+export function autoStarts(plan, it) {
+  return (plan.autoStart || []).some((r) => {
+    const v = String(r.value || "").toLowerCase();
+    if (!v) return false;
+    if (r.type === "category") return String(it.category || "").toLowerCase() === v;
+    if (r.type === "title") return String(it.title || "").toLowerCase().includes(v);
+    if (r.type === "id") return it.id === r.value || it.routineId === r.value;
+    return false;
+  });
+}

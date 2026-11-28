@@ -2,7 +2,7 @@
 import { getJSON, update, K } from "../lib/db.mjs";
 import { env } from "../lib/http.mjs";
 import { nowParts, toMin, addDays, lastDayOfMonth } from "../lib/time.mjs";
-import { defaultProfile, defaultPlan, defaultDay, itemsForDate, smokingLimit, closeDay } from "../lib/plan.mjs";
+import { defaultProfile, defaultPlan, defaultDay, itemsForDate, smokingLimit, closeDay, autoStarts } from "../lib/plan.mjs";
 import { sendPush } from "../lib/push.mjs";
 import { appendChat } from "../lib/actions.mjs";
 import { startJob } from "../lib/jobs.mjs";
@@ -97,7 +97,15 @@ export async function processUser(uid, at, origin) {
     }
 
     // Notifica di inizio
-    if (!st.notifiedAt && !status && mins >= startM && mins < startM + START_WIN) {
+    if (!st.notifiedAt && !status && mins >= startM && mins < startM + START_WIN && autoStarts(plan, it)) {
+      const txt = `${it.start} — ${it.title}: partita da sola. Goditela.`;
+      push(txt, it);
+      chatLog.push(txt);
+      ch.notifiedAt = Date.now();
+      ch.status = "started";
+      ch.startedAt = Date.now();
+      ch.auto = true;
+    } else if (!st.notifiedAt && !status && mins >= startM && mins < startM + START_WIN) {
       const txt = startText(it, tone);
       push(txt, it);
       chatLog.push(txt);

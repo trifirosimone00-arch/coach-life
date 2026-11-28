@@ -29,6 +29,10 @@ const TONES = {
   ironico: "Sei un coach ironico: battute leggere e simpatiche, ma molto concreto sugli obiettivi.",
 };
 
+function ctx_autoStartText(plan) {
+  return (plan.autoStart || []).map((r) => (r.type === "category" ? `categoria ${r.value}` : r.type === "title" ? `titolo con "${r.value}"` : `attività ${r.value}`)).join(", ");
+}
+
 function fmtItem(it, st) {
   const status = st?.status ? { done: "✓ fatto", skipped: "✗ saltato", started: "▶ in corso", snoozed: "⏸ rimandato" }[st.status] : "da fare";
   return `- [${it.id}] ${it.start || "--:--"}${it.end ? "–" + it.end : ""} ${it.title} (${it.category}${it.type === "task" ? ", impegno" : ""}) → ${status}${st?.reason ? ` (motivo: ${st.reason})` : ""}`;
@@ -125,6 +129,8 @@ export async function buildContext(uid, opts = {}) {
     lines.push(`\nCORPO: obiettivo ${bd.goal}${bd.focus ? " (" + bd.focus + ")" : ""}, fase ${bd.phase}${bd.limitation ? `, limitazione: ${bd.limitation}${bd.limitationUntil ? " fino al " + bd.limitationUntil : ""}` : ""}. Peso: partenza ${bd.weightStart ?? "?"} kg${w ? `, ultimo ${w.value} kg (${w.date})` : ""}${bd.weightGoal ? `, obiettivo ${bd.weightGoal} kg` : ""}. Proteine oggi ${prot} g${bd.proteinTarget ? " su " + bd.proteinTarget : ""}.${bd.phase === "limitata" ? " In questa fase niente esercizi che coinvolgono la parte infortunata." : ""}`);
   }
   const mods = plan.modules || {};
+  const auto = ctx_autoStartText(plan);
+  if (auto) lines.push(`\nPARTONO DA SOLE (avvio automatico): ${auto}`);
   lines.push(`\nMODULI DELL'APP: ${Object.entries({ missioni: "Missioni", studio: "Studio", lingue: "Lingue", corpo: "Corpo", soldi: "Soldi", fumo: "Fumo", acqua: "Acqua" }).map(([k, l]) => `${l} ${mods[k] === false ? "spento" : "acceso"}`).join(", ")}. Voce del coach: ${profile.settings?.voiceReply === "sempre" ? "parla sempre" : "parla solo se la persona usa la voce"}.`);
   const courses = await getJSON(K.courses(uid), []);
   const cs = coursesForContext(courses);
@@ -384,6 +390,15 @@ TOOLS.push(
     name: "set_voice_mode",
     description: "on=true: da adesso rispondi sempre anche a voce. on=false: torna a rispondere a voce solo quando la persona ti parla.",
     input_schema: { type: "object", properties: { on: { type: "boolean" } }, required: ["on"] },
+  },
+  {
+    name: "set_auto_start",
+    description: "Avvio automatico: le attività che corrispondono alla regola partono da sole all'orario (la notifica arriva lo stesso, ma senza solleciti). Usalo SOLO quando la persona lo chiede. type: category (es. sociale, coppia, commissione), title (parola nel titolo, es. 'uscita'), id (una singola attività o impegno). action add per aggiungere, remove per togliere. La regola vale per sempre, anche per le prossime attività uguali.",
+    input_schema: {
+      type: "object",
+      properties: { action: { type: "string", enum: ["add", "remove"] }, type: { type: "string", enum: ["category", "title", "id"] }, value: { type: "string" } },
+      required: ["action", "type", "value"],
+    },
   }
 );
 
@@ -511,6 +526,20 @@ async function execTool(uid, ctx, name, input, effects) {
       }
       effects.push({ type: "plan" });
       return { ok: true, note: input.make_workouts ? "Schede in preparazione: compaiono tra poco in Corpo." : undefined };
+    }
+    case "set_auto_start": {
+      const value = String(input.value || "").trim();
+      if (!value) throw new Error("Manca cosa avviare");
+      let rules = [];
+      await update(K.plan(uid), defaultPlan, (p) => {
+        const list = (p.autoStart || []).filter((r) => !(r.type === input.type && r.value.toLowerCase() === value.toLowerCase()));
+        if (input.action !== "remove") list.push({ type: input.type, value });
+        p.autoStart = list;
+        rules = list;
+        return p;
+      });
+      effects.push({ type: "routine" });
+      return { ok: true, rules };
     }
     case "set_voice_mode":
       await update(K.profile(uid), defaultProfile, (p) => {
