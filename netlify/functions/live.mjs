@@ -7,6 +7,7 @@ import { userFrom } from "../lib/auth.mjs";
 import { json, fail, body, env } from "../lib/http.mjs";
 import { liveSetup, liveTool, liveSave } from "../lib/coach.mjs";
 import { snapshot } from "../lib/snapshot.mjs";
+import { recordUsage } from "../lib/usage.mjs";
 
 const MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 
@@ -31,7 +32,7 @@ export default async (req) => {
       });
       const setup = await liveSetup(uid);
       const models = [...new Set([process.env.LIVE_MODEL, ...MODELS].filter(Boolean))];
-      return json({ token: token.name, models, system: setup.system, tools: setup.tools, voice: env("LIVE_VOICE", "Orus") });
+      return json({ token: token.name, models, system: setup.system, tools: setup.tools, voice: setup.voice || env("LIVE_VOICE", "Orus") });
     }
     if (b.action === "tool") {
       const r = await liveTool(uid, String(b.name || ""), b.args || {});
@@ -40,6 +41,14 @@ export default async (req) => {
     }
     if (b.action === "save") {
       await liveSave(uid, b.turns);
+      const u = b.usage || {};
+      const inSec = Math.min(4 * 3600, Math.max(0, Number(u.inSec) || 0));
+      const outSec = Math.min(4 * 3600, Math.max(0, Number(u.outSec) || 0));
+      const turns = Math.min(500, Math.max(1, Number(u.turns) || 1));
+      const sysTok = Math.min(200000, Math.max(0, Number(u.sysChars) || 0) / 4);
+      // audio: 0,005 $/min in ingresso e 0,018 $/min in uscita; il contesto di testo si ripaga a ogni turno
+      const usd = (inSec / 60) * 0.005 + (outSec / 60) * 0.018 + (turns * sysTok * 0.75) / 1e6;
+      await recordUsage("live", Math.round(inSec * 25), Math.round(outSec * 25), { usd });
       return json({ ok: true, state: await snapshot(uid, b.viewDate) });
     }
     if (b.action === "log") {

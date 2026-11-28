@@ -2,6 +2,7 @@
 import { googleClient } from "../lib/llm.mjs";
 import { userFrom } from "../lib/auth.mjs";
 import { json, fail, env } from "../lib/http.mjs";
+import { recordUsage, usageFromResponse } from "../lib/usage.mjs";
 
 const PROMPT =
   "Trascrivi parola per parola questo messaggio vocale. La lingua è l'italiano (a volte con parole inglesi o spagnole). " +
@@ -43,6 +44,7 @@ export default async (req) => {
           contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: prompt }] }],
           config: { temperature: 0, ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
         });
+        { const u = usageFromResponse(res); await recordUsage("chat", u.inTok, u.outTok, { label: "transcribe" }); }
         const text = (res.text || "").trim().replace(/^["“]|["”]$/g, "");
         console.log("transcribe ok", model, mimeType, buf.length + " byte", text.length + " caratteri");
         return json({ text });

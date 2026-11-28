@@ -2,6 +2,7 @@
 // Espone la stessa forma del client Anthropic (messages.create / messages.stream),
 // così il resto del codice non cambia quando si cambia intelligenza.
 import Anthropic from "@anthropic-ai/sdk";
+import { recordUsage, usageFromResponse } from "./usage.mjs";
 import { GoogleGenAI } from "@google/genai";
 import { env } from "./http.mjs";
 
@@ -96,6 +97,7 @@ async function geminiCreate(params) {
       res = await ai.models.generateContent(req);
     } else throw e;
   }
+  { const u = usageFromResponse(res); await recordUsage("chat", u.inTok, u.outTok); }
   const cand = res.candidates?.[0];
   const parts = cand?.content?.parts || [];
   const content = [];

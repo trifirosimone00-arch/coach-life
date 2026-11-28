@@ -144,6 +144,13 @@ function studyView() {
     ...courses.filter((c) => !(hasEs && isEs(c.title))).map(courseTile),
     ...exams.filter((e) => !(hasEs && isEs(e.name))).map((e) => tile({ act: "editSection", attrs: 'data-section="study"', icon: "agenda", title: esc(e.name), val: `${daysBetween(d.today, e.date)}<small> gg</small>`, sub: itDate(e.date, false) })),
   ];
+  const th = d.plan.study?.thesis;
+  if (th && modOn("studio")) {
+    const paras = (th.chapters || []).flatMap((c) => (c.paragraphs?.length ? c.paragraphs : [c]));
+    const n = paras.filter((x) => x.done).length;
+    const days = th.deadline ? daysBetween(d.today, th.deadline) : null;
+    tiles.unshift(tile({ act: "openSheet", attrs: 'data-sheet="thesis"', icon: "edit", title: esc(th.title ? "Tesi" : "Tesi di laurea"), val: paras.length ? `${n}<small>/${paras.length}</small>` : days !== null ? `${days}<small> gg</small>` : "", bar: paras.length ? (n / paras.length) * 100 : null, sub: paras.length ? `paragrafi scritti${days !== null ? ` · consegna tra ${days} gg` : ""}` : th.deadline ? `consegna ${itDate(th.deadline, false)}` : esc(th.title || "") }));
+  }
   if (modOn("studio")) tiles.push(addTile("openCourseForm", "Aggiungi corso"));
   if (modOn("lingue") && !langs.length) tiles.push(addTile("editSection", "Aggiungi lingua", 'data-section="languages"'));
   return `<main class="screen">${topbarHtml("Studio", "Corsi, esami e lingue")}
@@ -208,6 +215,9 @@ function moneyView() {
 }
 
 // ---------- Tu ----------
+const VOICES_M = [["Orus", "decisa, da allenatore"], ["Charon", "calma e informativa"], ["Fenrir", "energica"], ["Puck", "allegra"], ["Iapetus", "chiara"], ["Algieba", "morbida"], ["Alnilam", "ferma"], ["Rasalgethi", "da narratore"], ["Sadaltager", "competente"], ["Enceladus", "sussurrata"], ["Umbriel", "rilassata"], ["Achird", "amichevole"], ["Algenib", "roca"], ["Schedar", "pacata"]];
+const VOICES_F = [["Kore", "decisa"], ["Aoede", "fresca"], ["Leda", "giovane"], ["Zephyr", "luminosa"], ["Callirrhoe", "tranquilla"], ["Autonoe", "chiara"], ["Despina", "morbida"], ["Erinome", "nitida"], ["Laomedeia", "vivace"], ["Achernar", "dolce"], ["Pulcherrima", "diretta"], ["Vindemiatrix", "gentile"], ["Sulafat", "calda"], ["Gacrux", "matura"]];
+
 function meView() {
   const d = S.data;
   const p = d.profile;
@@ -593,8 +603,31 @@ Object.assign(SHEETS, {
       return `${head("Coach")}<div class="card" style="padding:2px 14px">
         ${listRow("openSheet", "Cosa sa di te", `${d.memory.length} ricordi`, 'data-sheet="memory"')}
         ${listRow("openSheet", "Tono, solleciti e voce", "", 'data-sheet="settings"')}
+        ${listRow("openSheet", "Voce del coach", esc(d.profile.settings?.voice || "Orus"), 'data-sheet="voicePick"')}
+        ${listRow("openCosts", "Quanto spendi con Gemini", "stima del mese")}
         ${listRow("openSheet", "Il profilo che il coach ha di te", "", 'data-sheet="profileSummary"')}
       </div><p class="small muted" style="margin-top:12px">Puoi chiedere tutto direttamente al coach: "togli lo spagnolo", "parlami a voce", "sposta la palestra alle 17".</p>`;
+    },
+  },
+  voicePick: {
+    render() {
+      const cur = S.data.profile.settings?.voice || "Orus";
+      const row = ([v, d]) => `<div class="list-row"><button class="grow" style="text-align:left" data-act="pickVoice" data-v="${v}"><b>${v}</b>${v === cur ? ' <span class="tag">in uso</span>' : ""}<br><span class="small muted">${d}</span></button><button class="btn small" data-act="tryVoice" data-v="${v}">${ic("speaker")}Prova</button></div>`;
+      return `${head("Voce del coach", "vale per la chiamata e per le risposte lette")}
+        <h3 style="margin:6px 0">Maschili</h3><div class="card" style="padding:2px 14px">${VOICES_M.map(row).join("")}</div>
+        <h3 style="margin:14px 0 6px">Femminili</h3><div class="card" style="padding:2px 14px">${VOICES_F.map(row).join("")}</div>
+        <p class="small muted" style="margin-top:12px">Puoi anche dirlo al coach: "cambia voce, mettine una femminile e calma".</p>`;
+    },
+  },
+  costs: {
+    render({ data }) {
+      if (!data) return `${head("Quanto spendi con Gemini")}<p class="muted"><span class="spin-s"></span> calcolo…</p>`;
+      const [cur, ...prev] = data.months;
+      return `${head("Quanto spendi con Gemini", "stima")}
+        <section class="card led"><p class="tiny muted">Questo mese</p><div class="num">${cur.eur.toFixed(2).replace(".", ",")}<small> €</small></div><p class="small muted">circa ${cur.usd.toFixed(2)} $</p></section>
+        ${cur.parts.length ? `<div class="card" style="padding:2px 14px;margin-top:12px">${cur.parts.map((p) => `<div class="list-row"><span class="grow">${esc(p.label)}<br><span class="small muted">${p.calls} usi</span></span><b>${p.eur.toFixed(2).replace(".", ",")} €</b></div>`).join("")}</div>` : ""}
+        ${prev.some((m) => m.usd) ? `<div class="card" style="padding:2px 14px;margin-top:12px">${prev.filter((m) => m.usd).map((m) => `<div class="list-row"><span class="grow">${m.month}</span><b>${m.eur.toFixed(2).replace(".", ",")} €</b></div>`).join("")}</div>` : ""}
+        <p class="small muted" style="margin-top:12px">${esc(data.note)} Conto da quando ho attivato il contatore (28 novembre).</p>`;
     },
   },
   meReports: {

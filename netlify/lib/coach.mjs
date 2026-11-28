@@ -5,13 +5,15 @@ import { env } from "./http.mjs";
 import { nowParts, addDays, itDate, toMin, daysBetween, weekStart } from "./time.mjs";
 import {
   itemsForDate, getDay, logsSince, summarizeLogs, smokingLimit, smokingSavings, skipInsights, levelOf,
-  defaultProfile, defaultPlan, defaultGame, defaultDay, normPlan, addLogs, addPoints, CATEGORIES, LOG_TYPES, EXPENSE_CATS,
+  defaultProfile, defaultPlan, defaultGame, defaultDay, normPlan, addLogs, deleteLog, updateLog, addPoints, CATEGORIES, LOG_TYPES, EXPENSE_CATS,
 } from "./plan.mjs";
 import {
   setItemStatus, addTask, updateTask, deleteTask, editRoutine, addProposal, remember, forget, appendChat, setDayOff,
 } from "./actions.mjs";
 import { missionsForContext, coursesForContext, createMissionPlaceholder, fillMission, replanMission } from "./grow.mjs";
 import { startJob } from "./jobs.mjs";
+import { usageSummary } from "./usage.mjs";
+import { resolveProposal } from "./actions.mjs";
 
 export const MODEL_CHAT = () => modelChat();
 export const MODEL_SMART = () => modelSmart();
@@ -85,6 +87,12 @@ export async function buildContext(uid, opts = {}) {
     lines.push(`\nROUTINE SETTIMANALE (id, giorni 1=lun..7=dom):\n${plan.routine.map((a) => `- [${a.id}] ${a.title} ${a.start}${a.end ? "–" + a.end : ""} giorni ${a.days.join(",")} (${a.category})`).join("\n")}`);
   }
 
+  const recentLogs = logs.filter((l) => l.date >= addDays(today, -6)).slice(-30);
+  if (recentLogs.length) lines.push(`\nREGISTRAZIONI RECENTI (id|mese, per correggerle o cancellarle):\n${recentLogs.map((l) => `- [${l.id}|${l.date.slice(0, 7)}] ${l.date} ${l.time || ""} ${l.type}${l.value !== null && l.value !== undefined ? " " + l.value + (l.unit ? " " + l.unit : l.type === "spesa" || l.type === "entrata" || l.type === "risparmio" ? " €" : "") : ""}${l.category ? " (" + l.category + ")" : ""}${l.note ? " — " + l.note : ""}`).join("\n")}`);
+  const pend = pending || [];
+  if (pend.length) lines.push(`\nPROPOSTE IN ATTESA (la persona può accettarle anche dicendolo a te):\n${pend.map((p) => `- [${p.id}] ${p.summary}`).join("\n")}`);
+  const st = profile.settings || {};
+  lines.push(`\nIMPOSTAZIONI: tono ${st.tone || "severo"}, solleciti ogni ${st.nagEvery || 5} min (max ${st.nagMax || 12}), risposte a voce ${st.voiceReply || "auto"}, voce del coach ${st.voice || "Orus"}, pratica lingue ${st.practiceLanguages === false ? "no" : "sì"}.`);
   lines.push(`\nULTIMI 7 GIORNI (${week.days[0]} → ${today}):`);
   if (plan.smoking?.active || week.cigarettes.some((c) => c > 0)) {
     lines.push(`- Sigarette al giorno: ${week.cigarettes.join(", ")} (limiti: ${week.limits.map((l) => l ?? "-").join(", ")}). Oggi: ${cigToday}${limit !== null ? ` su limite ${limit}` : ""}. Voglie registrate: ${week.cravings.reduce((a, b) => a + b, 0)}.`);
@@ -398,6 +406,34 @@ TOOLS.push(
     input_schema: { type: "object", properties: { on: { type: "boolean" } }, required: ["on"] },
   },
   {
+    name: "delete_log",
+    description: "Cancella una registrazione sbagliata (spesa, entrata, sigaretta, pasto, allenamento...). log_id e month (YYYY-MM) dalle REGISTRAZIONI RECENTI. Se ce ne sono più uguali e non è chiaro quale, chiedi.",
+    input_schema: { type: "object", properties: { log_id: { type: "string" }, month: { type: "string" } }, required: ["log_id", "month"] },
+  },
+  {
+    name: "update_log",
+    description: "Corregge una registrazione (importo, nota, categoria, data dello stesso mese). log_id e month dalle REGISTRAZIONI RECENTI.",
+    input_schema: { type: "object", properties: { log_id: { type: "string" }, month: { type: "string" }, value: { type: "number" }, note: { type: "string" }, category: { type: "string" }, date: { type: "string" } }, required: ["log_id", "month"] },
+  },
+  {
+    name: "resolve_proposal",
+    description: "Accetta (accept=true) o rifiuta una proposta in attesa, quando la persona te lo dice.",
+    input_schema: { type: "object", properties: { proposal_id: { type: "string" }, accept: { type: "boolean" } }, required: ["proposal_id", "accept"] },
+  },
+  {
+    name: "update_settings",
+    description: "Cambia le impostazioni dell'app quando la persona lo chiede. tone: severo|amico|gentile|ironico. nagEvery: minuti tra i solleciti (3-60). nagMax: solleciti massimi per attività. voiceReply: auto|sempre|mai. voice: voce del coach (una tra: Orus, Charon, Fenrir, Puck, Iapetus, Algieba, Alnilam, Rasalgethi, Sadaltager, Enceladus, Umbriel, Zubenelgenubi, Schedar, Achird, Algenib, Gacrux (maschili/neutre), Kore, Aoede, Leda, Zephyr, Callirrhoe, Autonoe, Despina, Erinome, Laomedeia, Achernar, Pulcherrima, Vindemiatrix, Sadachbia, Sulafat (femminili)). practiceLanguages: true/false. name: come si chiama la persona.",
+    input_schema: {
+      type: "object",
+      properties: { tone: { type: "string" }, nagEvery: { type: "number" }, nagMax: { type: "number" }, voiceReply: { type: "string" }, voice: { type: "string" }, practiceLanguages: { type: "boolean" }, name: { type: "string" } },
+    },
+  },
+  {
+    name: "get_costs",
+    description: "Stima di quanto si sta spendendo con Gemini (questo mese e i due precedenti), divisa per voce. Usala quando la persona chiede quanto spende.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
     name: "set_auto_start",
     description: "Avvio automatico: le attività che corrispondono alla regola partono da sole all'orario (la notifica arriva lo stesso, ma senza solleciti). Usalo SOLO quando la persona lo chiede. type: category (es. sociale, coppia, commissione), title (parola nel titolo, es. 'uscita'), id (una singola attività o impegno). action add per aggiungere, remove per togliere. La regola vale per sempre, anche per le prossime attività uguali.",
     input_schema: {
@@ -554,6 +590,41 @@ async function execTool(uid, ctx, name, input, effects) {
       effects.push({ type: "plan" });
       return { ok: true, note: input.make_workouts ? "Schede in preparazione: compaiono tra poco in Corpo." : undefined };
     }
+    case "delete_log": {
+      const r = await deleteLog(uid, String(input.log_id), String(input.month || ctx.now.date.slice(0, 7)));
+      if (!r) throw new Error("Registrazione non trovata");
+      effects.push({ type: "logs" });
+      return { ok: true, removed: `${r.type} ${r.value ?? ""} ${r.note || ""}`.trim() };
+    }
+    case "update_log": {
+      const r = await updateLog(uid, String(input.log_id), String(input.month || ctx.now.date.slice(0, 7)), input);
+      if (!r) throw new Error("Registrazione non trovata");
+      effects.push({ type: "logs" });
+      return { ok: true, now: r };
+    }
+    case "resolve_proposal": {
+      await resolveProposal(uid, String(input.proposal_id), !!input.accept);
+      effects.push({ type: input.accept ? "routine" : "proposal_done" });
+      return { ok: true };
+    }
+    case "update_settings": {
+      const allowed = {};
+      if (["severo", "amico", "gentile", "ironico"].includes(input.tone)) allowed.tone = input.tone;
+      if (input.nagEvery) allowed.nagEvery = Math.min(60, Math.max(3, Number(input.nagEvery)));
+      if (input.nagMax) allowed.nagMax = Math.min(50, Math.max(1, Number(input.nagMax)));
+      if (["auto", "sempre", "mai"].includes(input.voiceReply)) allowed.voiceReply = input.voiceReply;
+      if (typeof input.voice === "string" && /^[A-Za-z]{3,20}$/.test(input.voice)) allowed.voice = input.voice[0].toUpperCase() + input.voice.slice(1).toLowerCase();
+      if (typeof input.practiceLanguages === "boolean") allowed.practiceLanguages = input.practiceLanguages;
+      await update(K.profile(uid), defaultProfile, (p) => {
+        p.settings = { ...p.settings, ...allowed };
+        if (typeof input.name === "string" && input.name.trim()) p.name = input.name.trim().slice(0, 60);
+        return p;
+      });
+      effects.push({ type: "settings" });
+      return { ok: true, changed: allowed, note: allowed.voice ? "La nuova voce si sente dalla prossima risposta letta o dalla prossima chiamata." : undefined };
+    }
+    case "get_costs":
+      return await usageSummary(3);
     case "set_auto_start": {
       const value = String(input.value || "").trim();
       if (!value) throw new Error("Manca cosa avviare");
@@ -977,7 +1048,12 @@ export async function liveSetup(uid) {
     description: String(t.description || "").slice(0, 2000),
     parameters: toLiveSchema(t.input_schema),
   }));
-  return { system, tools: [{ functionDeclarations }, { googleSearch: {} }], name };
+  functionDeclarations.push({
+    name: "end_call",
+    description: "Chiude questa chiamata. Usalo quando la persona saluta o chiede di chiudere ('ok ciao', 'chiudi', 'a dopo'): prima saluta in una frase breve, poi chiama end_call.",
+    parameters: { type: "OBJECT", properties: { reason: { type: "STRING" } } },
+  });
+  return { system, tools: [{ functionDeclarations }, { googleSearch: {} }], name, voice: ctx.profile.settings?.voice || "" };
 }
 
 export async function liveTool(uid, name, input) {

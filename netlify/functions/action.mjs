@@ -11,6 +11,7 @@ import {
 } from "../lib/actions.mjs";
 import { startJob } from "../lib/jobs.mjs";
 import { replanForItem } from "../lib/replan.mjs";
+import { usageSummary } from "../lib/usage.mjs";
 import { snapshot } from "../lib/snapshot.mjs";
 
 const SECTIONS = ["workouts", "smoking", "budget", "study", "goals", "importantDates", "water", "languages", "challenges", "missions", "body", "modules"];
@@ -90,6 +91,9 @@ async function handle(uid, b, req) {
       await setJSON(K.game(uid), defaultGame());
       break;
     }
+    case "usage":
+      extra.result = await usageSummary(3);
+      break;
     case "proposal":
       extra.result = await resolveProposal(uid, b.id, !!b.accept);
       break;

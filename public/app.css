@@ -554,3 +554,8 @@ body.in-call .page, body.in-call main { padding-bottom: 90px; }
 body.in-call .fab, body.in-call .strip, body.in-call .rec-hint { visibility: hidden; }
 /* con un foglio aperto la barra della chiamata sale in alto, così non copre la chat */
 #sheet-root:has(.sheet) ~ #call { bottom: auto; top: calc(var(--safe-t, env(safe-area-inset-top)) + 6px); }
+/* righe semplici (voce del coach, costi) */
+.list-row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--s2); }
+.list-row:last-child { border-bottom: 0; }
+.list-row > button.grow { background: none; border: 0; color: inherit; padding: 0; font: inherit; }
+.tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--acc) 22%, transparent); color: var(--acc); margin-left: 6px; vertical-align: middle; }

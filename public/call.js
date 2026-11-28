@@ -101,6 +101,7 @@ const Call = {
     this.curUser = this.curCoach = "";
     this.changed = false;
     this.muted = false;
+    this.usage = { inSec: 0, outSec: 0, turns: 0, sysChars: 0 };
     stopSpeaking?.();
     const el = this.ui("Chiamo il coach…");
     el.classList.add("open");
@@ -124,6 +125,7 @@ const Call = {
       return this.end(false);
     }
     if (!this.on) return;
+    this.usage.sysChars = (cfg.system || "").length;
     const ai = new GoogleGenAI({ apiKey: cfg.token, httpOptions: { apiVersion: "v1alpha" } });
     const base = {
       responseModalities: [Modality.AUDIO],
@@ -232,6 +234,7 @@ const Call = {
       if (!this.session || this.muted) return;
       try {
         this.session.sendRealtimeInput({ audio: { data: b64FromBuf(e.data), mimeType: `audio/pcm;rate=${IN_RATE}` } });
+        this.usage.inSec += e.data.byteLength / 2 / IN_RATE;
       } catch {}
     };
     src.connect(this.node);
@@ -254,6 +257,7 @@ const Call = {
     this.playHead = Math.max(this.playHead, now + 0.05);
     src.start(this.playHead);
     this.playHead += buf.duration;
+    this.usage.outSec += buf.duration;
     this.sources.add(src);
     this.speaking(true);
     src.onended = () => {
@@ -296,6 +300,7 @@ const Call = {
       }
       for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) this.play(p.inlineData.data);
       if (sc.turnComplete) {
+        this.usage.turns += 1;
         this.flushTurn();
         this.showLine();
       }
@@ -303,8 +308,14 @@ const Call = {
     if (m.toolCall?.functionCalls?.length) {
       this.ui("Ci penso…");
       const functionResponses = [];
+      let hangUp = false;
       for (const fc of m.toolCall.functionCalls) {
         let response;
+        if (fc.name === "end_call") {
+          hangUp = true;
+          functionResponses.push({ id: fc.id, name: fc.name, response: { ok: true } });
+          continue;
+        }
         try {
           const r = await api("/api/live", { method: "POST", body: { action: "tool", name: fc.name, args: fc.args || {}, viewDate: S.agendaDate } });
           response = r.result && typeof r.result === "object" && !Array.isArray(r.result) ? r.result : { result: r.result };
@@ -320,6 +331,17 @@ const Call = {
       try {
         this.session?.sendToolResponse({ functionResponses });
       } catch {}
+      if (hangUp) {
+        // lascio finire il saluto, poi chiudo (massimo 6 secondi)
+        const t0 = Date.now();
+        const wait = () => {
+          if (!this.on) return;
+          if ((this.sources.size || this.playHead > (this.ctxOut?.currentTime || 0)) && Date.now() - t0 < 6000) return setTimeout(wait, 300);
+          this.end();
+        };
+        setTimeout(wait, 800);
+        return;
+      }
       if (!this.muted) this.ui("Ti ascolto…");
     }
     if (m.goAway) logRemote("goAway " + JSON.stringify(m.goAway).slice(0, 100));
@@ -346,9 +368,9 @@ const Call = {
     el?.classList.remove("open", "talking");
     document.body.classList.remove("in-call");
     this.flushTurn();
-    if (save && this.turns.length) {
+    if (save && (this.turns.length || this.usage?.inSec)) {
       try {
-        const r = await api("/api/live", { method: "POST", body: { action: "save", turns: this.turns, viewDate: S.agendaDate } });
+        const r = await api("/api/live", { method: "POST", body: { action: "save", turns: this.turns, usage: this.usage, viewDate: S.agendaDate } });
         if (r.state) setData(r.state);
       } catch {}
     }

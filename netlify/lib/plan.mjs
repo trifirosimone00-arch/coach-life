@@ -232,7 +232,34 @@ export async function addLogs(uid, tz, entries) {
 }
 
 export async function deleteLog(uid, id, month) {
-  await update(K.logs(uid, month), [], (cur) => cur.filter((l) => l.id !== id));
+  let removed = null;
+  await update(K.logs(uid, month), [], (cur) => {
+    removed = cur.find((l) => l.id === id) || null;
+    return cur.filter((l) => l.id !== id);
+  });
+  // un risparmio tolto va tolto anche dall'obiettivo
+  if (removed?.type === "risparmio" && removed.value) {
+    await update(K.plan(uid), defaultPlan, (p) => {
+      if (p.budget?.savingsGoal) p.budget.savingsGoal.saved = +Math.max(0, (Number(p.budget.savingsGoal.saved) || 0) - removed.value).toFixed(2);
+      return p;
+    });
+  }
+  return removed;
+}
+
+export async function updateLog(uid, id, month, fields) {
+  let out = null;
+  await update(K.logs(uid, month), [], (cur) =>
+    cur.map((l) => {
+      if (l.id !== id) return l;
+      out = { ...l };
+      if (fields.value !== undefined && fields.value !== null && fields.value !== "") out.value = Number(fields.value);
+      for (const k of ["note", "category", "unit"]) if (typeof fields[k] === "string") out[k] = fields[k].slice(0, k === "note" ? 300 : 30);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fields.date || "") && fields.date.slice(0, 7) === month) out.date = fields.date;
+      return out;
+    })
+  );
+  return out;
 }
 
 export async function logsSince(uid, fromDate, toDate) {

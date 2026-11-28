@@ -158,6 +158,31 @@ async function rpTurn(text, extra = {}) {
 }
 
 Object.assign(ACTIONS, {
+  pickVoice: async (el) => {
+    await act("settings", { settings: { voice: el.dataset.v } });
+    toast("Voce cambiata: " + el.dataset.v);
+  },
+  tryVoice: async (el) => {
+    const v = el.dataset.v;
+    unlockAudio();
+    try {
+      const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + S.token }, body: JSON.stringify({ text: "Ciao Simone, sono il tuo coach. Oggi si lavora sul serio.".replace("Simone", S.data?.profile?.name || "").replace("Ciao ,", "Ciao,"), voice: v }) });
+      if (!res.ok) throw new Error();
+      const a = new Audio(URL.createObjectURL(await res.blob()));
+      await a.play();
+    } catch {
+      toast("Non riesco a farti sentire la voce adesso");
+    }
+  },
+  openCosts: async () => {
+    openSheet("costs", {});
+    try {
+      const r = await api("/api/action", { method: "POST", body: { type: "usage", noState: true } });
+      if (S.sheet?.name === "costs") openSheet("costs", { data: r.result });
+    } catch (e) {
+      toast(e.message);
+    }
+  },
   startCall: () => {
     if (!window.CoachCall) return toast("La chiamata si sta caricando, riprova tra un attimo");
     closeSheet();
