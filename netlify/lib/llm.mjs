@@ -77,15 +77,25 @@ let seq = 0;
 async function geminiCreate(params) {
   const ai = googleClient();
   const tools = toGeminiTools(params.tools);
-  const res = await ai.models.generateContent({
-    model: params.model,
-    contents: toGeminiContents(params.messages),
-    config: {
-      ...(params.system ? { systemInstruction: params.system } : {}),
-      ...(tools ? { tools } : {}),
-      maxOutputTokens: params.max_tokens || 4000,
-    },
-  });
+  // Gemini conta anche il "ragionamento" nei token di uscita: ragionamento basso
+  // (più veloce, dentro i 30 secondi di Netlify) e un margine più ampio.
+  const config = {
+    ...(params.system ? { systemInstruction: params.system } : {}),
+    ...(tools ? { tools } : {}),
+    maxOutputTokens: Math.min(60000, Math.max(4096, (params.max_tokens || 4000) * 2)),
+    thinkingConfig: { thinkingLevel: env("GEMINI_THINKING", "low") },
+  };
+  const req = { model: params.model, contents: toGeminiContents(params.messages), config };
+  let res;
+  try {
+    res = await ai.models.generateContent(req);
+  } catch (e) {
+    // modello che non accetta il livello di ragionamento: riprova senza
+    if (e?.status === 400 && /thinking/i.test(String(e?.message || ""))) {
+      delete config.thinkingConfig;
+      res = await ai.models.generateContent(req);
+    } else throw e;
+  }
   const cand = res.candidates?.[0];
   const parts = cand?.content?.parts || [];
   const content = [];
@@ -94,6 +104,7 @@ async function geminiCreate(params) {
     if (p.functionCall) content.push({ type: "tool_use", id: "g" + Date.now().toString(36) + seq++, name: p.functionCall.name, input: p.functionCall.args || {}, _raw: p });
     else if (typeof p.text === "string" && p.text) content.push({ type: "text", text: p.text, _raw: p });
   }
+  if (!content.length && cand?.finishReason === "MAX_TOKENS") content.push({ type: "text", text: "Scusa, mi sono perso nel ragionamento. Ripetimelo in breve?" });
   if (!content.length && cand?.finishReason && cand.finishReason !== "STOP") {
     const e = new Error("Gemini: risposta bloccata (" + cand.finishReason + ")");
     e.status = 502;

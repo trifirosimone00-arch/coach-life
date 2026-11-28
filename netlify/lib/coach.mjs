@@ -673,6 +673,7 @@ export async function coachReply(uid, { message, voice = false, activity = null,
     tools,
     model: MODEL_CHAT(),
     maxTokens: voice ? 400 : 900,
+    deadline: Date.now() + 22000, // Netlify chiude le risposte dopo 30 secondi
     exec: (n, i) => execTool(uid, ctx, n, i, effects),
   });
   const reply = text || (effects.length ? "Fatto." : "Ok.");
