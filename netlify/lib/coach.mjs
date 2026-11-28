@@ -885,3 +885,61 @@ export async function generateAdapt(uid) {
   if (prop) await appendChat(uid, [{ role: "assistant", text: `Ho notato una cosa: ${prop.summary}\nTrovi la proposta in home, approvala o rifiutala.`, kind: "proposal" }]);
   return prop;
 }
+
+// ----- Chiamata vocale dal vivo (Gemini Live) -----
+// Lo schema JSON degli strumenti diventa lo "Schema" di Gemini (tipi in maiuscolo, solo i campi supportati).
+function toLiveSchema(s) {
+  if (!s || typeof s !== "object") return { type: "STRING" };
+  const out = {};
+  const t = Array.isArray(s.type) ? s.type.find((x) => x !== "null") : s.type;
+  out.type = String(t || (s.properties ? "object" : s.items ? "array" : "string")).toUpperCase();
+  if (s.description) out.description = String(s.description).slice(0, 1500);
+  if (Array.isArray(s.enum)) out.enum = s.enum.map(String);
+  if (out.type === "OBJECT" && s.properties) {
+    out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toLiveSchema(v)]));
+    if (Array.isArray(s.required) && s.required.length) out.required = s.required.filter((r) => r in s.properties);
+  }
+  if (out.type === "ARRAY") out.items = toLiveSchema(s.items || { type: "string" });
+  return out;
+}
+
+export async function liveSetup(uid) {
+  const ctx = await buildContext(uid);
+  const history = await getJSON(K.chat(uid), []);
+  const recent = history
+    .filter((m) => m.text)
+    .slice(-24)
+    .map((m) => `${m.role === "user" ? "PERSONA" : "COACH"}: ${String(m.text).slice(0, 400)}`)
+    .join("\n");
+  const name = ctx.profile.name || "";
+  const system =
+    systemPrompt(ctx, { voice: true }) +
+    `\n\nCHIAMATA DAL VIVO: adesso sei al telefono con ${name || "la persona"}, in una chiamata vocale vera. Parla in modo naturale e caldo come un amico che fa da coach, frasi brevi, una cosa alla volta, e lascia parlare. Puoi parlare di QUALSIASI argomento: la giornata, hobby, idee, il futuro, progetti, problemi, curiosità; non solo dell'app. Se non capisci bene una frase chiedi di ripeterla invece di indovinare. Quando ti chiede di cambiare qualcosa nell'app (spostare o cancellare appuntamenti, routine, missioni, impostazioni, registrare cose fatte) usa subito gli strumenti e poi dillo in poche parole ("Fatto, spostato alle 19"). Prima di cancellare qualcosa con dati chiedi a voce "sei sicuro?". All'inizio saluta in una frase e chiedi come può aiutarlo.` +
+    (recent ? `\n\nULTIMI MESSAGGI SCAMBIATI IN CHAT (per continuità):\n${recent}` : "");
+  const functionDeclarations = TOOLS.filter((t) => t.name && t.input_schema).map((t) => ({
+    name: t.name,
+    description: String(t.description || "").slice(0, 2000),
+    parameters: toLiveSchema(t.input_schema),
+  }));
+  return { system, tools: [{ functionDeclarations }, { googleSearch: {} }], name };
+}
+
+export async function liveTool(uid, name, input) {
+  const ctx = await buildContext(uid);
+  const effects = [];
+  try {
+    const result = await execTool(uid, ctx, name, input || {}, effects);
+    return { result, effects };
+  } catch (e) {
+    return { error: String(e?.message || e), effects };
+  }
+}
+
+export async function liveSave(uid, turns) {
+  const msgs = (turns || [])
+    .filter((t) => t && t.text && String(t.text).trim())
+    .slice(-200)
+    .map((t) => ({ role: t.role === "user" ? "user" : "assistant", text: String(t.text).trim().slice(0, 4000), voice: true, kind: "call" }));
+  if (!msgs.length) return [];
+  return appendChat(uid, msgs);
+}

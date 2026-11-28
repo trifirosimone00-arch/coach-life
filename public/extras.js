@@ -158,6 +158,11 @@ async function rpTurn(text, extra = {}) {
 }
 
 Object.assign(ACTIONS, {
+  startCall: () => {
+    if (!window.CoachCall) return toast("La chiamata si sta caricando, riprova tra un attimo");
+    closeSheet();
+    window.CoachCall.start();
+  },
   // ----- Proposte -----
   changeProposal(el) {
     const p = S.data.pending.find((x) => x.id === el.dataset.id);

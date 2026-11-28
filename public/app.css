@@ -531,3 +531,25 @@ body[data-sec="soldi"] { --acc: #fbbf24; }
 /* Tieni premuto per parlare: niente menu dell'immagine, zoom o scorrimento che interrompono la registrazione */
 .mic, .fab { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .fab img, .fab .fab-body, .mic * { pointer-events: none; -webkit-user-drag: none; }
+
+/* ---------- Chiamata dal vivo ---------- */
+.call-start { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--good, #2bd67b); background: color-mix(in srgb, var(--good, #2bd67b) 18%, transparent); color: var(--good, #2bd67b); font: 600 14px var(--display, inherit); }
+.call-start svg { width: 18px; height: 18px; }
+#call { position: fixed; inset: 0; z-index: 9999; display: none; flex-direction: column; align-items: center; padding: calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 24px); background: radial-gradient(circle at 50% 35%, #0f1b26 0%, #05080b 70%); color: var(--text, #fff); }
+#call.open { display: flex; }
+#call .call-top { width: 100%; display: flex; justify-content: space-between; }
+#call .call-mascot { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+#call .call-mascot img { max-height: 46vh; max-width: 80vw; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--acc, #29d3ff) 45%, transparent)); transition: transform .25s ease, filter .25s ease; pointer-events: none; }
+#call.talking .call-mascot img { transform: scale(1.04); filter: drop-shadow(0 0 34px var(--acc, #29d3ff)); animation: callPulse 0.9s ease-in-out infinite; }
+@keyframes callPulse { 50% { transform: scale(1.07); } }
+#call .call-status { font: 600 17px var(--display, inherit); margin: 8px 0 10px; text-align: center; }
+#call .call-log { width: 100%; max-width: 520px; min-height: 90px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
+#call .call-log p { margin: 0; font-size: 14px; line-height: 1.35; padding: 7px 11px; border-radius: 12px; max-width: 88%; }
+#call .call-log p.me { align-self: flex-end; background: #1b2633; }
+#call .call-log p.coach { align-self: flex-start; background: color-mix(in srgb, var(--acc, #29d3ff) 14%, #0a1118); }
+#call .call-btns { display: flex; gap: 34px; }
+#call .call-btn { width: 72px; height: 72px; border-radius: 50%; border: 0; background: #1b2633; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; }
+#call .call-btn svg { width: 26px; height: 26px; }
+#call .call-btn.off { background: #fff; color: #05080b; }
+#call .call-btn.end { background: var(--bad, #ff3b4e); }
+body.in-call .fab, body.in-call .strip { visibility: hidden; }

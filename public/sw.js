@@ -1,6 +1,6 @@
 // Service worker di Coach Life: notifiche push e cache dei file dell'app.
-const CACHE = "coachlife-v10";
-const SHELL = ["/", "/app.css", "/core.js", "/views.js", "/sheets.js", "/sections.js", "/app.js", "/extras.js", "/onboarding.js", "/manifest.webmanifest", "/icons/icon-192.png"];
+const CACHE = "coachlife-v11";
+const SHELL = ["/", "/app.css", "/core.js", "/views.js", "/sheets.js", "/sections.js", "/app.js", "/extras.js", "/call.js", "/onboarding.js", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
