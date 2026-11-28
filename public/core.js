@@ -260,11 +260,14 @@ function logoutLocal() {
   render();
 }
 
+// Il numero sull'icona conta le notifiche non aperte: quando l'app è aperta si azzera.
 function updateBadge() {
-  if (!("setAppBadge" in navigator) || !S.data?.todayItems) return;
-  const n = S.data.todayItems.filter((i) => i.kind !== "morning" && !["done", "skipped"].includes(i.state?.status)).length;
-  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  if (document.visibilityState !== "visible") return;
+  if ("clearAppBadge" in navigator) navigator.clearAppBadge().catch(() => {});
+  navigator.serviceWorker?.controller?.postMessage({ type: "seen" });
 }
+document.addEventListener("visibilitychange", updateBadge);
+window.addEventListener("focus", updateBadge);
 
 // ---------- Fogli ----------
 function openSheet(name, props = {}) {

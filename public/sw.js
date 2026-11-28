@@ -1,5 +1,5 @@
 // Service worker di Coach Life: notifiche push e cache dei file dell'app.
-const CACHE = "coachlife-v14";
+const CACHE = "coachlife-v15";
 const SHELL = ["/", "/app.css", "/core.js", "/views.js", "/sheets.js", "/sections.js", "/app.js", "/extras.js", "/call.js", "/onboarding.js", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -45,18 +45,40 @@ self.addEventListener("push", (e) => {
     badge: "/icons/icon-192.png",
     data: { url: data.url || "/" },
   };
-  const tasks = [self.registration.showNotification(title, opts)];
-  if (typeof data.badge === "number" && self.navigator && "setAppBadge" in self.navigator) {
-    tasks.push(data.badge > 0 ? self.navigator.setAppBadge(data.badge).catch(() => {}) : self.navigator.clearAppBadge().catch(() => {}));
-  }
+  // il numero sull'icona = notifiche non ancora aperte (non le attività da fare)
+  const tasks = [self.registration.showNotification(title, opts).then(syncBadge)];
   tasks.push(
     self.clients.matchAll({ type: "window" }).then((list) => list.forEach((c) => c.postMessage({ type: "push", data })))
   );
   e.waitUntil(Promise.all(tasks));
 });
 
+function syncBadge() {
+  if (!self.navigator || !("setAppBadge" in self.navigator)) return;
+  return self.registration
+    .getNotifications()
+    .then((list) => (list.length ? self.navigator.setAppBadge(list.length) : self.navigator.clearAppBadge()))
+    .catch(() => {});
+}
+
+self.addEventListener("notificationclose", (e) => e.waitUntil(syncBadge() || Promise.resolve()));
+
+self.addEventListener("message", (e) => {
+  // l'app è stata aperta: via le notifiche già viste e il numero sull'icona
+  if (e.data && e.data.type === "seen") {
+    e.waitUntil(
+      self.registration
+        .getNotifications()
+        .then((list) => list.forEach((n) => n.close()))
+        .then(syncBadge)
+        .catch(() => {})
+    );
+  }
+});
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  e.waitUntil(syncBadge() || Promise.resolve());
   const url = (e.notification.data && e.notification.data.url) || "/";
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
