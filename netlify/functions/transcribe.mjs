@@ -4,9 +4,9 @@ import { userFrom } from "../lib/auth.mjs";
 import { json, fail, env } from "../lib/http.mjs";
 
 const PROMPT =
-  "Trascrivi esattamente questo messaggio vocale in italiano (può contenere parole in inglese o spagnolo). " +
-  "È rivolto a un coach personale: routine, palestra, studio, tesi, lingue, sigarette, spese, commissioni, appuntamenti. " +
-  "Restituisci SOLO il testo trascritto, senza virgolette né commenti. Se non si sente niente, restituisci una stringa vuota.";
+  "Trascrivi parola per parola questo messaggio vocale. La lingua è l'italiano (a volte con parole inglesi o spagnole). " +
+  "Scrivi SOLO le parole che senti davvero: non inventare, non completare frasi, non riassumere, non aggiungere niente. " +
+  "Se una parola non si capisce scrivi [?]. Se non c'è voce restituisci una stringa vuota. Restituisci solo il testo, senza virgolette.";
 
 // Tipi audio da provare: quello originale e un'alternativa compatibile.
 function mimeCandidates(type) {
@@ -44,6 +44,7 @@ export default async (req) => {
           config: { temperature: 0, ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
         });
         const text = (res.text || "").trim().replace(/^["“]|["”]$/g, "");
+        console.log("transcribe ok", model, mimeType, buf.length + " byte", text.length + " caratteri");
         return json({ text });
       } catch (e) {
         console.error("transcribe error", model, mimeType, e?.status, String(e?.message || "").slice(0, 200));

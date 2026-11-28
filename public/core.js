@@ -322,7 +322,7 @@ const Voice = {
     this.rec = new MediaRecorder(this.stream, mime ? { mimeType: mime } : undefined);
     this.chunks = [];
     this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
-    this.rec.start(250);
+    this.rec.start();
     this.startedAt = Date.now();
     if (!this.pressAt) this.tapMode = true; // rilasciato mentre chiedeva il permesso
     stopSpeaking();

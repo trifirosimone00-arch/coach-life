@@ -104,7 +104,7 @@ const RP = {
     this.rec = new MediaRecorder(this.stream, mime ? { mimeType: mime } : undefined);
     this.chunks = [];
     this.rec.ondataavailable = (ev) => ev.data.size && this.chunks.push(ev.data);
-    this.rec.start(250);
+    this.rec.start();
     this.t0 = Date.now();
     stopSpeaking();
     S.sheet.props.rec = true;
