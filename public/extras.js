@@ -83,9 +83,9 @@ document.addEventListener("change", async (e) => {
 
 // Finché un corso è in preparazione, aggiorna ogni tanto.
 setInterval(() => {
-  const building = (S.data?.courses || []).some((c) => c.status === "building" || c.status === "questions");
+  const building = (S.data?.courses || []).some((c) => c.status === "building" || c.status === "questions") || (S.data?.plan?.missions || []).some((m) => m.building) || !!S.data?.plan?.body?.building;
   if (building && document.visibilityState === "visible" && !S.chatBusy && !document.activeElement?.matches("textarea,input")) refresh();
-}, 10000);
+}, 6000);
 
 // ---------- Registrazione per le conversazioni in lingua ----------
 const RP = {
@@ -106,7 +106,7 @@ const RP = {
     this.rec.ondataavailable = (ev) => ev.data.size && this.chunks.push(ev.data);
     this.rec.start(250);
     this.t0 = Date.now();
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    stopSpeaking();
     S.sheet.props.rec = true;
     renderSheet();
   },
@@ -170,6 +170,32 @@ Object.assign(ACTIONS, {
     }
   },
 
+  noop() {},
+  hideStrip: () => hideStrip(),
+  openStripChat() {
+    hideStrip();
+    openSheet("chat");
+  },
+  chatQuick(el) {
+    const k = el.dataset.k;
+    closeSheet();
+    if (k === "log") ACTIONS.quickLog({ dataset: {} });
+    else if (k === "task") ACTIONS.openSheet({ dataset: { sheet: "taskForm" } });
+    else if (k === "dayoff") ACTIONS.dayOff({ dataset: { on: S.data.dayOff ? "0" : "1" } });
+    else if (k === "craving") ACTIONS.craving();
+  },
+  openMission(el) {
+    openSheet("mission", { m: el.dataset.m });
+  },
+  openLanguage(el) {
+    S.learnLang = el.dataset.code;
+    openSheet("language", { code: el.dataset.code });
+    autoLoadWord();
+  },
+  openLink(el) {
+    window.open(el.dataset.url, "_blank", "noopener");
+  },
+
   // ----- Missioni -----
   openMissionForm() {
     S.draft = { title: "", kind: "esame", deadline: "", details: "" };
@@ -184,7 +210,7 @@ Object.assign(ACTIONS, {
       closeSheet();
       S.tab = "missioni";
       render();
-      toast("Missione creata: tappe in calendario");
+      toast("Missione creata: il coach sta calcolando le tappe");
     } catch (e) {
       toast(e.message);
     } finally {
@@ -197,14 +223,11 @@ Object.assign(ACTIONS, {
     else if (r.result?.done) toast("Tappa fatta. +10");
   },
   async missionReplan(el) {
-    setBusy("replan-" + el.dataset.m, true);
     try {
       await grow("mission.replan", { missionId: el.dataset.m });
-      toast("Tappe ricalcolate da oggi");
+      toast("Ricalcolo le tappe da oggi…");
     } catch (e) {
       toast(e.message);
-    } finally {
-      setBusy("replan-" + el.dataset.m, false);
     }
   },
   toggleMission(el) {
@@ -391,14 +414,17 @@ Object.assign(ACTIONS, {
   async saveBody() {
     setBusy("body", true);
     try {
-      await grow("body.save", { body: S.draft, workouts: true });
+      // prima salva subito, poi prepara le schede con calma
+      await grow("body.save", { body: S.draft, workouts: false });
       closeSheet();
-      toast("Schede pronte per questa fase");
+      toast("Salvato. Preparo le schede…");
     } catch (e) {
       toast(e.message);
+      return;
     } finally {
       setBusy("body", false);
     }
+    ACTIONS.bodyWorkouts();
   },
   async bodyPhase(el) {
     const phase = el.dataset.phase;
@@ -408,15 +434,11 @@ Object.assign(ACTIONS, {
     await ACTIONS.bodyWorkouts();
   },
   async bodyWorkouts() {
-    if (S.busy.workouts) return;
-    setBusy("workouts", true);
+    if (S.data.plan.body?.building) return;
     try {
       await grow("body.workouts");
-      toast("Schede aggiornate");
     } catch (e) {
       toast(e.message);
-    } finally {
-      setBusy("workouts", false);
     }
   },
   async addProtein(el) {

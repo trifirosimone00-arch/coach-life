@@ -3,7 +3,7 @@ import { userFrom } from "../lib/auth.mjs";
 import { getJSON, setJSON, update, K } from "../lib/db.mjs";
 import { json, fail, body, siteUrl } from "../lib/http.mjs";
 import { defaultPlan, normPlan, addPoints } from "../lib/plan.mjs";
-import { createMission, replanMission, generateWorkouts, getCourses, saveCourse, newCourse, COURSE_MAX_CHARS } from "../lib/grow.mjs";
+import { createMissionPlaceholder, setBodyBuilding, getCourses, saveCourse, newCourse, COURSE_MAX_CHARS } from "../lib/grow.mjs";
 import { startJob } from "../lib/jobs.mjs";
 import { snapshot } from "../lib/snapshot.mjs";
 
@@ -12,11 +12,17 @@ async function handle(uid, b, req) {
   switch (b.kind) {
     case "mission.create": {
       if (!String(b.title || "").trim()) throw new Error("Dai un nome alla missione");
-      out.mission = await createMission(uid, { ...b, kind: b.missionKind });
+      out.mission = await createMissionPlaceholder(uid, { ...b, kind: b.missionKind });
+      await startJob(siteUrl(req), uid, "mission", { missionId: out.mission.id });
       break;
     }
     case "mission.replan":
-      await replanMission(uid, b.missionId);
+      await update(K.plan(uid), defaultPlan, (p) => {
+        const m = (p.missions || []).find((x) => x.id === b.missionId);
+        if (m) m.building = true;
+        return p;
+      });
+      await startJob(siteUrl(req), uid, "missionReplan", { missionId: b.missionId });
       break;
     case "body.save": {
       await update(K.plan(uid), defaultPlan, (p) => {
@@ -24,11 +30,15 @@ async function handle(uid, b, req) {
         next.status = p.status;
         return next;
       });
-      if (b.workouts) out.result = await generateWorkouts(uid);
+      if (b.workouts) {
+        await setBodyBuilding(uid, true);
+        await startJob(siteUrl(req), uid, "workouts");
+      }
       break;
     }
     case "body.workouts":
-      out.result = await generateWorkouts(uid);
+      await setBodyBuilding(uid, true);
+      await startJob(siteUrl(req), uid, "workouts");
       break;
     case "course.create": {
       const text = String(b.text || "").slice(0, COURSE_MAX_CHARS);

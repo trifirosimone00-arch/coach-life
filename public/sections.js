@@ -2,45 +2,53 @@
 "use strict";
 
 const KIND_LABEL = { esame: "Esame", tesi: "Tesi", lingua: "Lingua", corpo: "Corpo", lavoro: "Lavoro", soldi: "Soldi", altro: "Altro" };
-const PHASE_LABEL = { limitata: "Fase limitata", recupero: "Recupero", completa: "Allenamento completo" };
+const PHASE_LABEL = { limitata: "Ho un infortunio", recupero: "Sto recuperando", completa: "Sto bene" };
 const GOAL_LABEL = { massa: "Mettere massa", dimagrire: "Dimagrire", forma: "Tornare in forma", fiato: "Fiato e resistenza", salute: "Salute" };
 const INCOME_CATS = ["lavoro", "clienti", "progetti", "regali", "altro"];
 const shortDate = (date) => (date ? itDate(date, false) : "");
 const sumOf = (a) => a.reduce((x, y) => x + (Number(y) || 0), 0);
 const loadingBtn = (key, label, busyLabel) => (S.busy?.[key] ? `<span class="spin-s"></span>${busyLabel}` : label);
 
+// ---------- Riquadri ----------
+const KIND_ICON = { esame: "book", tesi: "edit", lingua: "lang", corpo: "dumbbell", lavoro: "agenda", soldi: "wallet", altro: "flag" };
+function tile({ act, attrs = "", icon, title, val = "", sub = "", bar = null, color = "" }) {
+  return `<button class="tile" data-act="${act}" ${attrs} ${color ? `style="--tile:${color}"` : ""}>
+    <span class="t-ic">${ic(icon)}</span><b>${title}</b>
+    ${val !== "" ? `<span class="t-val">${val}</span>` : ""}
+    ${bar !== null ? `<span class="t-bar"><i style="width:${Math.max(0, Math.min(100, bar))}%"></i></span>` : ""}
+    ${sub ? `<span class="t-sub">${sub}</span>` : ""}
+  </button>`;
+}
+const addTile = (act, label, attrs = "") => `<button class="tile add" data-act="${act}" ${attrs}>${ic("plus")}<span class="small">${label}</span></button>`;
+
 // ---------- Missioni ----------
 function missionCard(m) {
   const d = S.data;
   const st = missionStatus(m, d.today);
-  const open = S.openMission === m.id;
   const next = st.next;
-  return `<div class="card mission">
+  return `<div class="card led mission">
     <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
-      <div><p class="tiny muted">${KIND_LABEL[m.kind] || "Missione"}${m.deadline ? ` · scadenza ${shortDate(m.deadline)}` : ""}</p><h3 style="margin-top:2px">${esc(m.title)}</h3></div>
+      <div><p class="tiny muted">${KIND_LABEL[m.kind] || "Missione"}${m.deadline ? ` · scadenza ${shortDate(m.deadline)}` : ""}</p></div>
       ${st.daysLeft !== null && st.state !== "fatta" ? `<div class="num" style="font-size:28px;font-weight:700;line-height:1;text-align:right">${Math.max(0, st.daysLeft)}<span class="faint" style="font-size:13px"> gg</span></div>` : ""}
     </div>
-    <div class="row between" style="margin-top:10px">${missionLabel(st)}<span class="small muted">${st.done}/${st.total} tappe</span></div>
+    <div class="row between" style="margin-top:6px">${missionLabel(st)}<span class="small muted">${st.done}/${st.total} tappe</span></div>
     <div class="bar ${st.state === "indietro" ? "bad" : "ok"}" style="margin-top:8px"><i style="width:${st.pct}%"></i></div>
     ${m.why ? `<p class="small muted" style="margin-top:10px">${esc(m.why)}</p>` : ""}
     ${next ? `<div class="inset next-step" style="margin-top:12px"><div><p class="tiny muted">Prossima tappa${next.due ? " · entro " + shortDate(next.due) : ""}</p><p style="margin-top:2px">${esc(next.title)}</p></div><button class="btn small primary" data-act="missionStep" data-m="${m.id}" data-s="${next.id}" data-done="1">Fatta</button></div>` : ""}
-    ${st.state === "indietro" ? `<button class="btn small block" style="margin-top:10px" data-act="missionReplan" data-m="${m.id}">${loadingBtn("replan-" + m.id, "Ricalcola le tappe da oggi", "Ricalcolo le tappe…")}</button>` : ""}
-    <button class="link small" style="margin-top:12px" data-act="toggleMission" data-m="${m.id}">${open ? "Nascondi le tappe" : "Tutte le tappe"}</button>
-    ${open ? `<div style="margin-top:6px">${m.steps
-      .map((x) => `<button class="list-btn" data-act="missionStep" data-m="${m.id}" data-s="${x.id}" style="padding:9px 2px"><span><span class="${x.done ? "faint" : ""}" style="${x.done ? "text-decoration:line-through" : ""}">${esc(x.title)}</span>${x.due ? `<br><span class="tiny ${!x.done && x.due < d.today ? "" : "muted"}" style="${!x.done && x.due < d.today ? "color:var(--bad)" : ""}">${shortDate(x.due)}</span>` : ""}</span><span class="check ${x.done ? "done" : ""}" style="width:26px;height:26px;flex:none">${ic("check")}</span></button>`)
-      .join("")}
-      <div class="row" style="margin-top:12px"><button class="btn small ghost" data-act="askMission" data-m="${m.id}">${ic("coach")}Chiedi al coach</button><button class="btn small ghost" data-act="missionDelete" data-m="${m.id}">${ic("trash")}Elimina</button></div></div>` : ""}
-  </div>`;
+    ${m.building ? `<p class="small muted" style="margin-top:10px"><span class="spin-s"></span>Ricalcolo le tappe…</p>` : st.state === "indietro" ? `<button class="btn small block" style="margin-top:10px" data-act="missionReplan" data-m="${m.id}">Ricalcola le tappe da oggi</button>` : ""}
+  </div>
+  <div class="section-head" style="margin-top:16px"><h3>Tutte le tappe</h3></div>
+  <div class="card" style="padding:2px 14px">${m.steps
+    .map((x) => `<button class="list-btn" data-act="missionStep" data-m="${m.id}" data-s="${x.id}" style="padding:9px 2px"><span><span class="${x.done ? "faint" : ""}" style="${x.done ? "text-decoration:line-through" : ""}">${esc(x.title)}</span>${x.due ? `<br><span class="tiny" style="color:${!x.done && x.due < d.today ? "var(--bad)" : "var(--muted)"}">${shortDate(x.due)}</span>` : ""}</span><span class="check ${x.done ? "done" : ""}" style="width:26px;height:26px;flex:none">${ic("check")}</span></button>`)
+    .join("")}</div>
+  <div class="row" style="margin-top:14px"><button class="btn small ghost grow" data-act="askMission" data-m="${m.id}">${ic("coach")}Chiedi al coach</button><button class="btn small ghost grow" data-act="missionDelete" data-m="${m.id}">${ic("trash")}Elimina</button></div>`;
 }
 
 function thesisCard(th) {
-  const d = S.data;
   const paras = th.chapters.flatMap((c) => c.paragraphs);
   const doneP = paras.filter((x) => x.done).length;
-  const left = th.deadline ? daysBetween(d.today, th.deadline) : null;
-  return `<div class="card"><div class="row between"><h3>${esc(th.title)}</h3>${left !== null ? `<span class="pill ${left < 14 ? "bad" : "now"}">${left} giorni</span>` : ""}</div>
-    <div class="bar ok" style="margin-top:12px"><i style="width:${paras.length ? (doneP / paras.length) * 100 : 0}%"></i></div>
-    <p class="small muted" style="margin-top:6px">${doneP}/${paras.length} paragrafi</p>
+  return `<div class="card"><p class="small muted">${doneP}/${paras.length} paragrafi</p>
+    <div class="bar ok" style="margin-top:8px"><i style="width:${paras.length ? (doneP / paras.length) * 100 : 0}%"></i></div>
     ${th.chapters.map((c, ci) => `<div style="margin-top:12px"><b>${esc(c.title)}</b>${c.paragraphs.map((x, pi) => `<button class="list-btn" data-act="toggleThesis" data-c="${ci}" data-p="${pi}" style="padding:9px 2px"><span class="${x.done ? "faint" : ""}" style="${x.done ? "text-decoration:line-through" : ""}">${esc(x.title)}</span><span class="check ${x.done ? "done" : ""}" style="width:24px;height:24px">${ic("check")}</span></button>`).join("")}</div>`).join("")}
     <button class="btn small ghost" style="margin-top:10px" data-act="editSection" data-section="study">Modifica capitoli</button></div>`;
 }
@@ -50,45 +58,34 @@ function missionsView() {
   const ms = d.plan.missions || [];
   const active = ms.filter((m) => !m.done);
   const done = ms.filter((m) => m.done);
-  const goals = d.plan.goals || [];
+  const th = d.plan.study?.thesis;
+  const tiles = active.map((m) => {
+    if (m.building) return tile({ act: "noop", icon: KIND_ICON[m.kind] || "flag", title: esc(m.title), sub: `<span class="spin-s"></span>calcolo le tappe…` });
+    if (m.error && !m.steps.length) return tile({ act: "openMission", attrs: `data-m="${m.id}"`, icon: KIND_ICON[m.kind] || "flag", title: esc(m.title), sub: `<span style="color:var(--bad)">${esc(m.error)}</span>` });
+    const st = missionStatus(m, d.today);
+    const sub = st.state === "indietro" ? `<span style="color:var(--bad)">Indietro di ${st.daysLate} gg</span>` : st.state === "avanti" ? `<span style="color:var(--ok)">Avanti</span>` : `<span style="color:var(--ok)">In linea</span>`;
+    return tile({ act: "openMission", attrs: `data-m="${m.id}"`, icon: KIND_ICON[m.kind] || "flag", title: esc(m.title), val: st.daysLeft !== null ? `${Math.max(0, st.daysLeft)}<small> gg</small>` : `${st.pct}<small>%</small>`, bar: st.pct, sub });
+  });
+  if (th) {
+    const paras = th.chapters.flatMap((c) => c.paragraphs);
+    const n = paras.filter((x) => x.done).length;
+    tiles.push(tile({ act: "openSheet", attrs: 'data-sheet="thesis"', icon: "edit", title: "Capitoli della tesi", val: `${n}<small>/${paras.length}</small>`, bar: paras.length ? (n / paras.length) * 100 : 0, sub: "paragrafi scritti" }));
+  }
+  if ((d.plan.goals || []).length) tiles.push(tile({ act: "openSheet", attrs: 'data-sheet="goals"', icon: "spark", title: "Obiettivi", val: d.plan.goals.length, sub: "a lungo termine" }));
+  if (done.length) tiles.push(tile({ act: "openSheet", attrs: 'data-sheet="doneMissions"', icon: "check", title: "Compiute", val: done.length, color: "var(--ok)" }));
+  tiles.push(addTile("openMissionForm", "Nuova missione"));
   return `<main class="screen">${topbarHtml("Missioni", "Obiettivi con scadenza")}
-    <div class="stack">
-      ${active.length ? active.map(missionCard).join("") : `<div class="card empty"><h3>Nessuna missione</h3><p class="small">Un esame, la tesi, un trasferimento, la forma fisica: dai una scadenza e il coach la divide in tappe all'indietro fino a oggi.</p></div>`}
-      <button class="btn primary block" data-act="openMissionForm">${ic("plus")}Nuova missione</button>
-      ${d.plan.study?.thesis ? `<div class="section-head" style="margin-top:12px"><h2>Capitoli della tesi</h2></div>${thesisCard(d.plan.study.thesis)}` : ""}
-      ${goals.length ? `<div class="section-head" style="margin-top:12px"><h2>Obiettivi</h2><button class="link" data-act="editSection" data-section="goals">Modifica</button></div>${goals
-        .map((gl, gi) => {
-          const n = gl.milestones.filter((x) => x.done).length;
-          return `<div class="card"><div class="row between"><b>${esc(gl.title)}</b><span class="small muted">${n}/${gl.milestones.length}</span></div>${gl.milestones.map((x, mi) => `<button class="list-btn" data-act="toggleMilestone" data-g="${gi}" data-m="${mi}" style="padding:8px 2px"><span class="small ${x.done ? "faint" : ""}" style="${x.done ? "text-decoration:line-through" : ""}">${esc(x.title)}</span><span class="check ${x.done ? "done" : ""}" style="width:24px;height:24px">${ic("check")}</span></button>`).join("")}</div>`;
-        })
-        .join("")}` : ""}
-      ${done.length ? `<div class="section-head" style="margin-top:12px"><h2>Compiute</h2></div>${done.map((m) => `<div class="card row between"><span>${esc(m.title)}</span><span class="pill ok">Compiuta</span></div>`).join("")}` : ""}
-    </div></main>`;
+    ${active.length ? "" : `<p class="small muted" style="margin-bottom:12px">Un esame, la tesi, un trasferimento, la forma fisica: dai una scadenza e il coach la divide in tappe fino a oggi.</p>`}
+    <div class="tiles">${tiles.join("")}</div></main>`;
 }
 
 // ---------- Studio ----------
-function courseRow(c) {
-  if (c.kind === "link")
-    return `<div class="card row between" style="flex-wrap:nowrap"><div><p class="tiny muted">Corso esterno</p><h3>${esc(c.title)}</h3>${c.goal ? `<p class="small muted">${esc(c.goal)}</p>` : ""}</div><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn small primary" href="${attr(c.url)}" target="_blank" rel="noopener">Apri</a><button class="icon-btn" data-act="courseDelete" data-id="${c.id}" aria-label="Rimuovi">${ic("trash")}</button></div></div>`;
-  if (c.status === "building" || c.status === "questions")
-    return `<div class="card"><p class="tiny muted">Carica e studia</p><h3>${esc(c.title || "Nuovo corso")}</h3><div class="row" style="margin-top:10px;gap:10px"><span class="spin-s"></span><span class="small muted">${c.status === "questions" ? `Preparo i quiz: unità ${c.progressBuild || 0} di ${c.units.length}` : "Leggo il materiale e lo divido in unità…"}</span></div><p class="tiny muted" style="margin-top:6px">Ci vogliono alcuni minuti: ti avviso con una notifica.</p></div>`;
-  if (c.status === "error")
-    return `<div class="card"><h3>${esc(c.title || "Corso")}</h3><p class="small" style="color:var(--bad);margin-top:6px">Non sono riuscito a preparare il corso.</p><div class="row" style="margin-top:10px"><button class="btn small primary" data-act="courseRetry" data-id="${c.id}">Riprova</button><button class="btn small ghost" data-act="courseDelete" data-id="${c.id}">Elimina</button></div></div>`;
-  const passed = c.units.filter((u) => (u.best ?? 0) >= 0.6).length;
-  const left = c.examDate ? daysBetween(S.data.today, c.examDate) : null;
-  return `<button class="card course-row" data-act="openCourse" data-id="${c.id}"><div class="row between" style="flex-wrap:nowrap"><div style="text-align:left"><p class="tiny muted">Carica e studia${left !== null && left >= 0 ? ` · esame tra ${left} gg` : ""}</p><h3>${esc(c.title)}</h3></div>${ic("chev")}</div>
-    <div class="bar ok" style="margin-top:10px"><i style="width:${c.units.length ? (passed / c.units.length) * 100 : 0}%"></i></div><p class="small muted" style="margin-top:6px;text-align:left">${passed}/${c.units.length} unità superate</p></button>`;
-}
-
-function languageBlock() {
+function languageBlock(code) {
   const d = S.data;
   const langs = d.plan.languages || [];
-  if (!modOn("lingue")) return "";
-  if (!langs.length)
-    return `<div class="section-head" style="margin-top:12px"><h2>Lingue</h2></div><div class="card empty"><h3>Nessuna lingua</h3><p class="small">Aggiungi la lingua che vuoi imparare, il tuo livello e l'obiettivo.</p><button class="btn small primary" style="margin-top:10px" data-act="editSection" data-section="languages">Aggiungi lingua</button></div>`;
-  const code = S.learnLang || langs[0].code;
   const L = langs.find((l) => l.code === code) || langs[0];
-  const data = d.learn?.[code] || {};
+  if (!L) return "";
+  const data = d.learn?.[L.code] || {};
   const path = data.path;
   const lessons = data.lessons || {};
   const nextLesson = path?.lessons.find((x) => !lessons[x.n]?.done);
@@ -96,37 +93,53 @@ function languageBlock() {
   const deck = data.deck || [];
   const due = deck.filter((c) => !c.due || c.due <= d.today);
   const w = data.word?.date === d.today ? data.word : null;
-  return `<div class="lang-head"><h2>${esc(L.name)}</h2><p class="small muted">Livello ${esc(L.level)}${L.goal ? " · " + esc(L.goal) : ""}</p></div>
-    ${langs.length > 1 ? `<div class="seg" style="margin-bottom:10px">${langs.map((l) => `<button class="${l.code === code ? "on" : ""}" data-act="learnLang" data-code="${l.code}">${esc(l.name)}</button>`).join("")}</div>` : ""}
+  return `<p class="small muted" style="margin-bottom:12px">Livello ${esc(L.level)}${L.goal ? " · " + esc(L.goal) : ""}</p>
     ${path
-      ? `<div class="now-card" style="--c:var(--c-lingua)"><div class="label later">Percorso · ${doneLessons}/${path.lessons.length} lezioni</div>
-          ${nextLesson ? `<div class="now-title" style="margin-top:8px">Lezione ${nextLesson.n}: ${esc(nextLesson.title)}</div>${nextLesson.situation ? `<p class="small muted" style="margin-top:4px">${esc(nextLesson.situation)}</p>` : ""}<div class="now-actions"><button class="btn primary" data-act="openLesson" data-n="${nextLesson.n}">${ic("play")}Inizia la lezione</button><button class="btn" data-act="openSheet" data-sheet="pathList">Tutte</button></div>` : `<div class="now-title" style="margin-top:8px">Percorso completato</div>`}
+      ? `<div class="now-card"><div class="label">Percorso · ${doneLessons}/${path.lessons.length} lezioni</div>
+          ${nextLesson ? `<div class="now-title" style="margin-top:8px">Lezione ${nextLesson.n}: ${esc(nextLesson.title)}</div>${nextLesson.situation ? `<p class="small muted" style="margin-top:4px">${esc(nextLesson.situation)}</p>` : ""}<div class="now-actions"><button class="btn primary" data-act="openLesson" data-n="${nextLesson.n}">${ic("play")}Inizia</button><button class="btn" data-act="openSheet" data-sheet="pathList">Tutte</button></div>` : `<div class="now-title" style="margin-top:8px">Percorso completato</div>`}
         </div>
-        <div class="section-head" style="margin-top:6px"><h3>Conversazioni a voce</h3><span class="tiny muted">il coach fa l'altra persona</span></div>
-        <div class="grid2">${path.scenarios.map((sc) => `<button class="ms-mini" data-act="openRoleplay" data-id="${sc.id}"><b>${esc(sc.title)}</b><span class="tiny muted">con: ${esc(sc.role)}</span></button>`).join("")}</div>`
-      : `<div class="card"><h3>Il tuo percorso di ${esc(L.name)}</h3><p class="small muted" style="margin-top:6px">30 lezioni brevi dal tuo livello${L.goal ? " fino all'obiettivo: " + esc(L.goal) : ""}, più conversazioni a voce nelle situazioni vere.</p><button class="btn primary block" style="margin-top:12px" data-act="loadPath">${loadingBtn("path", "Crea il mio percorso", "Preparo il percorso…")}</button></div>`}
-    <div class="stat-row" style="grid-template-columns:1fr 1fr;margin-top:10px">
-      <button class="stat" data-act="openSheet" data-sheet="cards" style="text-align:left"><div class="v">${due.length}</div><div class="k">flashcard da ripassare</div></button>
-      <button class="stat" data-act="openSheet" data-sheet="quiz" style="text-align:left"><div class="v">${data.quiz?.result ? `${data.quiz.result.score}<small>/${data.quiz.result.total}</small>` : "–"}</div><div class="k">quiz della settimana</div></button>
+        <div class="section-head" style="margin-top:16px"><h3>Conversazioni a voce</h3></div>
+        <div class="tiles">${path.scenarios.map((sc) => tile({ act: "openRoleplay", attrs: `data-id="${sc.id}"`, icon: "coach", title: esc(sc.title), sub: "con: " + esc(sc.role) })).join("")}</div>`
+      : `<div class="card led"><h3>Il tuo percorso</h3><p class="small muted" style="margin-top:6px">30 lezioni brevi dal tuo livello${L.goal ? " fino all'obiettivo: " + esc(L.goal) : ""}, più conversazioni a voce nelle situazioni vere.</p><button class="btn primary block" style="margin-top:12px" data-act="loadPath">${loadingBtn("path", "Crea il mio percorso", "Preparo il percorso…")}</button></div>`}
+    <div class="section-head" style="margin-top:16px"><h3>Ripasso</h3></div>
+    <div class="tiles">
+      ${tile({ act: "openSheet", attrs: 'data-sheet="cards"', icon: "spark", title: "Flashcard", val: due.length, sub: "da ripassare" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="quiz"', icon: "check", title: "Quiz della settimana", val: data.quiz?.result ? `${data.quiz.result.score}<small>/${data.quiz.result.total}</small>` : "–" })}
     </div>
-    ${w ? `<div class="card" style="margin-top:10px"><div class="row between"><div><p class="tiny muted">Parola del giorno</p><p style="font-family:var(--display);font-size:24px;font-weight:600">${esc(w.word)}</p></div><button class="icon-btn" data-act="say" data-text="${attr(w.word + ". " + w.example)}" data-lang="${langCode(code)}" aria-label="Ascolta">${ic("speaker")}</button></div><p class="small">${esc(w.translation)}${w.pronunciation ? ` <span class="faint">· ${esc(w.pronunciation)}</span>` : ""}</p><p class="small muted" style="margin-top:6px">${esc(w.example)}</p></div>` : ""}`;
+    ${w ? `<div class="card" style="margin-top:12px"><div class="row between"><div><p class="tiny muted">Parola del giorno</p><p style="font-family:var(--display);font-size:24px;font-weight:600">${esc(w.word)}</p></div><button class="icon-btn" data-act="say" data-text="${attr(w.word + ". " + w.example)}" data-lang="${langCode(L.code)}" aria-label="Ascolta">${ic("speaker")}</button></div><p class="small">${esc(w.translation)}${w.pronunciation ? ` <span class="faint">· ${esc(w.pronunciation)}</span>` : ""}</p><p class="small muted" style="margin-top:6px">${esc(w.example)}</p></div>` : ""}`;
+}
+
+function courseTile(c) {
+  if (c.kind === "link") return tile({ act: "openLink", attrs: `data-url="${attr(c.url)}" data-id="${c.id}"`, icon: "link", title: esc(c.title), sub: "corso collegato · tocca per aprire" });
+  if (c.status === "building" || c.status === "questions") return tile({ act: "noop", icon: "book", title: esc(c.title || "Nuovo corso"), sub: `<span class="spin-s"></span>${c.status === "questions" ? `quiz ${c.progressBuild || 0}/${c.units.length}` : "lo sto preparando…"}` });
+  if (c.status === "error") return tile({ act: "courseRetry", attrs: `data-id="${c.id}"`, icon: "book", title: esc(c.title || "Corso"), sub: `<span style="color:var(--bad)">Errore · tocca per riprovare</span>` });
+  const passed = c.units.filter((u) => (u.best ?? 0) >= 0.6).length;
+  const left = c.examDate ? daysBetween(S.data.today, c.examDate) : null;
+  return tile({ act: "openCourse", attrs: `data-id="${c.id}"`, icon: "book", title: esc(c.title), val: `${passed}<small>/${c.units.length}</small>`, bar: c.units.length ? (passed / c.units.length) * 100 : 0, sub: left !== null && left >= 0 ? `esame tra ${left} gg` : "unità superate" });
 }
 
 function studyView() {
   const d = S.data;
-  const courses = d.courses || [];
+  const courses = modOn("studio") ? d.courses || [] : [];
+  const langs = modOn("lingue") ? d.plan.languages || [] : [];
   const exams = (d.plan.study?.exams || []).filter((e) => e.date && daysBetween(d.today, e.date) >= 0);
   const s = d.stats14;
   const labels = s.days.map((x) => DOW_SHORT[dowOf(x)][0].toUpperCase());
+  const tiles = [
+    ...langs.map((l) => {
+      const data = d.learn?.[l.code] || {};
+      const n = data.path ? data.path.lessons.filter((x) => data.lessons?.[x.n]?.done).length : 0;
+      return tile({ act: "openLanguage", attrs: `data-code="${l.code}"`, icon: "lang", title: esc(l.name), val: data.path ? `${n}<small>/${data.path.lessons.length}</small>` : esc(l.level), bar: data.path ? (n / data.path.lessons.length) * 100 : null, sub: data.path ? "lezioni fatte" : "livello" });
+    }),
+    ...courses.map(courseTile),
+    ...exams.map((e) => tile({ act: "editSection", attrs: 'data-section="study"', icon: "agenda", title: esc(e.name), val: `${daysBetween(d.today, e.date)}<small> gg</small>`, sub: itDate(e.date, false) })),
+  ];
+  if (modOn("studio")) tiles.push(addTile("openCourseForm", "Aggiungi corso"));
+  if (modOn("lingue") && !langs.length) tiles.push(addTile("editSection", "Aggiungi lingua", 'data-section="languages"'));
   return `<main class="screen">${topbarHtml("Studio", "Corsi, esami e lingue")}
-    <div class="stack">
-      ${modOn("studio") ? `<div class="section-head"><h2>Corsi</h2></div>
-      ${courses.map(courseRow).join("") || `<div class="card empty"><h3>Carica e studia</h3><p class="small">Carica dispense, PDF o appunti: il coach li divide in unità con riassunti, quiz ed esame simulato. Oppure collega un corso che hai già.</p></div>`}
-      <button class="btn block" data-act="openCourseForm">${ic("plus")}Aggiungi corso</button>
-      ${exams.map((e) => `<div class="card row between"><div><p class="tiny muted">Esame</p><h3>${esc(e.name)}</h3><p class="small muted">${itDate(e.date)}</p></div><div class="num" style="font-size:34px;font-weight:700">${daysBetween(d.today, e.date)}<span class="faint" style="font-size:15px"> gg</span></div></div>`).join("")}` : ""}
-      ${languageBlock()}
-      <div class="card" style="margin-top:12px"><div class="row between"><h3>Minuti di studio</h3><span class="small muted">ultimi 14 giorni</span></div>${barChart(s.studyMin, { labels })}<p class="small muted">${sumOf(s.studyMin.slice(-7))} minuti negli ultimi 7 giorni</p></div>
-    </div></main>`;
+    <div class="tiles">${tiles.join("")}</div>
+    <div class="card" style="margin-top:16px"><div class="row between"><h3>Minuti di studio</h3><span class="small muted">14 giorni</span></div>${barChart(s.studyMin, { labels, color: "var(--acc)" })}<p class="small muted">${sumOf(s.studyMin.slice(-7))} minuti negli ultimi 7 giorni</p></div>
+  </main>`;
 }
 
 // ---------- Corpo ----------
@@ -134,41 +147,33 @@ function bodyView() {
   const d = S.data;
   const b = d.plan.body;
   if (!b)
-    return `<main class="screen">${topbarHtml("Corpo", "Allenamento, peso e cibo")}<div class="card empty"><h3>Imposta il tuo obiettivo</h3><p class="small">Massa, fiato, tornare in forma. E se hai un infortunio, il coach prepara le schede solo con ciò che puoi fare, fase per fase.</p><button class="btn primary" style="margin-top:12px" data-act="openBodyForm">Inizia</button></div></main>`;
-  const phaseWorkouts = (d.plan.workouts || []).filter((w) => w.phase === b.phase);
-  const workouts = phaseWorkouts.length ? phaseWorkouts : (d.plan.workouts || []).filter((w) => !w.phase);
+    return `<main class="screen">${topbarHtml("Corpo", "Allenamento, peso e cibo")}<div class="card led empty"><h3>Imposta il tuo obiettivo</h3><p class="small">Massa, fiato, tornare in forma. E se hai un infortunio, il coach prepara le schede solo con ciò che puoi fare.</p><button class="btn primary" style="margin-top:12px" data-act="openBodyForm">Inizia</button></div></main>`;
+  const workouts = bodyWorkoutsList();
   const limitOver = b.phase === "limitata" && b.limitationUntil && b.limitationUntil <= d.today;
   const protToday = sumOf(d.logsToday.filter((l) => l.type === "proteine").map((l) => l.value));
-  const weights = [...(d.statsMonth.weight || []), ...(d.stats14.weight || [])].filter((w, i, a) => a.findIndex((x) => x.date === w.date && x.value === w.value) === i).sort((x, y) => (x.date < y.date ? -1 : 1));
+  const weights = bodyWeights();
   const lastW = weights[weights.length - 1]?.value ?? b.weightStart;
   const s = d.stats14;
-  const labels = s.days.map((x) => DOW_SHORT[dowOf(x)][0].toUpperCase());
-  const meals = (s.meals || []).slice(-3);
-  const phases = ["limitata", "recupero", "completa"];
   return `<main class="screen">${topbarHtml("Corpo", GOAL_LABEL[b.goal] || "Allenamento")}
-    <div class="stack">
-      ${limitOver ? `<div class="banner">${ic("spark")}<span><b>È passata la data della limitazione</b><br><span class="small muted">Se l'ortopedico ti ha dato l'ok, passa alla fase di recupero e rifaccio le schede.</span><br><button class="btn small primary" style="margin-top:8px" data-act="bodyPhase" data-phase="recupero">Passa al recupero</button></span></div>` : ""}
-      <div class="card">
-        <div class="row between"><div><p class="tiny muted">Fase attuale</p><h3>${PHASE_LABEL[b.phase]}</h3></div><button class="link small" data-act="openBodyForm">Modifica</button></div>
-        <div class="phase-track">${phases.map((p) => `<button class="${p === b.phase ? "on" : phases.indexOf(p) < phases.indexOf(b.phase) ? "past" : ""}" data-act="bodyPhase" data-phase="${p}">${PHASE_LABEL[p]}</button>`).join("")}</div>
-        ${b.limitation ? `<p class="small" style="margin-top:10px">${esc(b.limitation)}${b.limitationUntil ? ` · fino al ${shortDate(b.limitationUntil)}` : ""}</p>` : ""}
-        ${b.phaseNote ? `<p class="small muted" style="margin-top:8px">${esc(b.phaseNote)}</p>` : ""}
-      </div>
-      <div class="section-head" style="margin-top:6px"><h2>Le schede</h2><button class="link small" data-act="bodyWorkouts">${S.busy?.workouts ? "Preparo…" : workouts.length ? "Rifai" : ""}</button></div>
-      ${workouts.length
-        ? workouts.map((w) => `<div class="card"><div class="row between"><b>${esc(w.name)}</b><span class="tiny muted">${w.exercises.length} esercizi</span></div>${w.focus ? `<p class="small muted">${esc(w.focus)}</p>` : ""}<p class="small" style="margin-top:8px">${w.exercises.map((e) => `${esc(e.name)} <span class="faint">${e.sets}×${esc(e.reps)}</span>`).join(" · ")}</p></div>`).join("")
-        : `<div class="card"><p class="small muted">Nessuna scheda per questa fase.</p><button class="btn primary block" style="margin-top:10px" data-act="bodyWorkouts">${loadingBtn("workouts", "Prepara le schede", "Preparo le schede…")}</button></div>`}
-      <p class="tiny muted">In palestra apri l'attività dalla giornata: trovi la scheda di oggi, a rotazione.</p>
-      <div class="card"><div class="row between"><h3>Proteine di oggi</h3><span class="num" style="font-size:22px;font-weight:700">${Math.round(protToday)}<span class="faint" style="font-size:14px">${b.proteinTarget ? "/" + b.proteinTarget : ""} g</span></span></div>
-        ${b.proteinTarget ? `<div class="bar ${protToday >= b.proteinTarget ? "ok" : "now"}" style="margin-top:8px"><i style="width:${Math.min(100, (protToday / b.proteinTarget) * 100)}%"></i></div>` : ""}
-        <div class="row" style="margin-top:12px"><button class="btn small grow" data-act="addProtein" data-g="20">+20 g</button><button class="btn small grow" data-act="addProtein" data-g="30">+30 g</button><button class="btn small grow" data-act="quickLog" data-type="pasto">Pasto</button></div>
-        <p class="tiny muted" style="margin-top:8px">20 g ≈ 3 uova, uno yogurt greco grande o 100 g di petto di pollo.</p>
-        ${meals.length ? `<p class="small muted" style="margin-top:8px">Ultimi pasti: ${meals.map((x) => esc(x.note)).join(" · ")}</p>` : ""}</div>
-      <div class="card"><div class="row between"><h3>Peso</h3><button class="btn small" data-act="quickLog" data-type="peso">Pesati</button></div>
-        <div class="stat-row" style="margin-top:10px"><div class="stat" style="background:var(--s2)"><div class="v">${b.weightStart ?? "–"}<small>kg</small></div><div class="k">partenza</div></div><div class="stat" style="background:var(--s2)"><div class="v">${lastW ?? "–"}<small>kg</small></div><div class="k">ultimo</div></div><div class="stat" style="background:var(--s2)"><div class="v">${b.weightGoal ?? "–"}<small>kg</small></div><div class="k">obiettivo</div></div></div>
-        ${weights.length > 1 ? barChart(weights.slice(-10).map((w) => w.value), { labels: weights.slice(-10).map((w) => w.date.slice(8)), height: 90, color: "var(--muted)" }) : `<p class="tiny muted" style="margin-top:10px">Pesati una volta a settimana, la mattina: qui vedi l'andamento.</p>`}</div>
-      <div class="card"><div class="row between"><h3>Allenamenti</h3><span class="small muted">14 giorni</span></div>${barChart(s.workouts, { labels, height: 80 })}<p class="small muted">${sumOf(s.workouts.slice(-7))} negli ultimi 7 giorni · sonno medio ${s.sleepAvg ?? "–"} h</p></div>
+    ${limitOver ? `<div class="banner" style="margin-bottom:12px">${ic("spark")}<span><b>È passata la data dell'infortunio</b><br><span class="small muted">Se l'ortopedico ti ha dato l'ok, passa a "Sto recuperando".</span><br><button class="btn small primary" style="margin-top:8px" data-act="bodyPhase" data-phase="recupero">Sto recuperando</button></span></div>` : ""}
+    <div class="tiles">
+      ${tile({ act: "openSheet", attrs: 'data-sheet="bodyPhase"', icon: "spark", title: "Come stai", val: "", sub: `<b style="font-size:15px;color:var(--text)">${PHASE_LABEL[b.phase]}</b>${b.limitation ? "<br>" + esc(b.limitation) : ""}` })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="bodyWorkouts"', icon: "dumbbell", title: "Le schede", val: b.building ? "" : workouts.length || "–", sub: b.building ? `<span class="spin-s"></span>le sto preparando…` : workouts.length ? "a rotazione" : "da preparare" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="bodyProtein"', icon: "flame", title: "Proteine oggi", val: `${Math.round(protToday)}<small>${b.proteinTarget ? "/" + b.proteinTarget : ""} g</small>`, bar: b.proteinTarget ? (protToday / b.proteinTarget) * 100 : null })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="bodyWeight"', icon: "chart", title: "Peso", val: `${lastW ?? "–"}<small> kg</small>`, sub: b.weightGoal ? `obiettivo ${b.weightGoal} kg` : "" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="bodyStats"', icon: "today", title: "Allenamenti", val: sumOf(s.workouts.slice(-7)), sub: "negli ultimi 7 giorni" })}
+      ${tile({ act: "openBodyForm", icon: "edit", title: "Obiettivo", sub: GOAL_LABEL[b.goal] + (b.focus ? " · " + esc(b.focus) : "") })}
     </div></main>`;
+}
+function bodyWorkoutsList() {
+  const d = S.data;
+  const b = d.plan.body;
+  const phaseW = (d.plan.workouts || []).filter((w) => w.phase === b?.phase);
+  return phaseW.length ? phaseW : (d.plan.workouts || []).filter((w) => !w.phase);
+}
+function bodyWeights() {
+  const d = S.data;
+  return [...(d.statsMonth.weight || []), ...(d.stats14.weight || [])].filter((w, i, a) => a.findIndex((x) => x.date === w.date && x.value === w.value) === i).sort((x, y) => (x.date < y.date ? -1 : 1));
 }
 
 // ---------- Soldi ----------
@@ -177,29 +182,18 @@ function moneyView() {
   const m = d.statsMonth;
   const b = d.plan.budget || {};
   const sg = b.savingsGoal;
-  const cats = Object.entries(b.categories || {});
+  const fixedTot = sumOf((b.fixed || []).map((f) => f.amount));
+  const cats = Object.values(b.categories || {});
+  const budgetTot = sumOf(cats);
   const month = MONTHS[Number(d.today.slice(5, 7)) - 1];
-  const dom = Number(d.today.slice(8, 10));
-  const fixed = [...(b.fixed || [])].sort((x, y) => ((x.day - dom + 31) % 31) - ((y.day - dom + 31) % 31));
-  let goal = "";
-  if (sg) {
-    const saved = Number(sg.saved) || 0;
-    const left = Math.max(0, sg.target - saved);
-    const months = sg.deadline ? Math.max(1, Math.ceil(daysBetween(d.today, sg.deadline) / 30)) : null;
-    goal = `<div class="card"><p class="tiny muted">Obiettivo di risparmio</p><div class="row between"><h3>${esc(sg.title)}</h3><span class="num" style="font-size:22px;font-weight:700">${Math.round(saved)}<span class="faint" style="font-size:14px">/${sg.target} €</span></span></div>
-      <div class="bar ok" style="margin-top:8px"><i style="width:${sg.target ? Math.min(100, (saved / sg.target) * 100) : 0}%"></i></div>
-      <p class="small muted" style="margin-top:8px">${left ? `Mancano ${fmtEur(left)}${months ? `: circa ${fmtEur(Math.ceil(left / months))} al mese fino a ${shortDate(sg.deadline)}` : ""}.` : "Obiettivo raggiunto."}</p>
-      <button class="btn small block" style="margin-top:10px" data-act="quickLog" data-type="risparmio">Metti da parte</button></div>`;
-  }
   return `<main class="screen">${topbarHtml("Soldi", month[0].toUpperCase() + month.slice(1))}
-    <div class="stack">
-      <div class="stat-row"><div class="stat"><div class="v">${Math.round(m.income)}<small>€</small></div><div class="k">entrate</div></div><div class="stat"><div class="v">${Math.round(m.spentTotal)}<small>€</small></div><div class="k">spese</div></div><div class="stat"><div class="v">${Math.round(m.saved)}<small>€</small></div><div class="k">messi da parte</div></div></div>
-      <div class="row"><button class="btn small grow" data-act="quickLog" data-type="entrata">+ Entrata</button><button class="btn small grow" data-act="quickLog" data-type="spesa">+ Spesa</button><button class="btn small grow" data-act="quickLog" data-type="risparmio">+ Risparmio</button></div>
-      ${goal || `<div class="card"><h3>Obiettivo di risparmio</h3><p class="small muted" style="margin-top:6px">Un viaggio, un trasferimento, un acquisto: dagli una cifra e una data.</p><button class="btn small primary" style="margin-top:10px" data-act="editSection" data-section="budget">Imposta</button></div>`}
-      <div class="card"><h3>Entrate del mese</h3>${Object.keys(m.incomeByCat || {}).length ? Object.entries(m.incomeByCat).map(([k, v]) => `<div class="row between small" style="margin-top:10px"><span>${esc(k)}</span><span>${fmtEur(v)}</span></div>`).join("") : `<p class="small muted" style="margin-top:6px">Nessuna entrata segnata questo mese.</p>`}</div>
-      <div class="card"><div class="row between"><h3>Uscite fisse</h3><button class="link small" data-act="editSection" data-section="budget">Modifica</button></div>${fixed.length ? fixed.map((f) => `<div class="row between small" style="margin-top:10px"><span>${esc(f.title)}<span class="faint"> · il ${f.day}</span></span><span>${fmtEur(f.amount)}</span></div>`).join("") + `<div class="divider"></div><div class="row between small"><span class="muted">Totale al mese</span><b>${fmtEur(sumOf(fixed.map((f) => f.amount)))}</b></div>` : `<p class="small muted" style="margin-top:6px">Abbonamenti, telefono, palestra: aggiungili e ti avviso il giorno prima che escono.</p>`}</div>
-      <div class="card"><div class="row between"><h3>Budget</h3><button class="link small" data-act="editSection" data-section="budget">Modifica</button></div>
-        ${cats.length ? cats.map(([k, v]) => { const sp = m.spentByCat[k] || 0; const r = v ? sp / v : 0; return `<div style="margin-top:12px"><div class="row between small"><span>${esc(k)}</span><span class="${r > 1 ? "" : "muted"}" style="${r > 1 ? "color:var(--bad)" : ""}">${Math.round(sp)} / ${v} €</span></div><div class="bar ${r > 1 ? "bad" : r > 0.8 ? "now" : ""}" style="margin-top:5px"><i style="width:${Math.min(100, r * 100)}%"></i></div></div>`; }).join("") : `<p class="small muted" style="margin-top:6px">Dai un tetto alle categorie di spesa (cibo, uscite...) e vedi quanto ti resta.</p>`}</div>
+    <div class="tiles">
+      ${tile({ act: "openSheet", attrs: 'data-sheet="moneyIncome"', icon: "plus", title: "Entrate", val: `${Math.round(m.income)}<small> €</small>`, sub: "questo mese" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="moneySpent"', icon: "wallet", title: "Spese", val: `${Math.round(m.spentTotal)}<small> €</small>`, sub: budgetTot ? `budget ${budgetTot} €` : "questo mese", bar: budgetTot ? (m.spentTotal / budgetTot) * 100 : null })}
+      ${sg ? tile({ act: "openSheet", attrs: 'data-sheet="moneySavings"', icon: "flag", title: esc(sg.title), val: `${Math.round(sg.saved || 0)}<small>/${sg.target} €</small>`, bar: sg.target ? ((sg.saved || 0) / sg.target) * 100 : 0, sub: "risparmio" }) : tile({ act: "editSection", attrs: 'data-section="budget"', icon: "flag", title: "Obiettivo di risparmio", sub: "imposta cifra e data" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="moneyFixed"', icon: "agenda", title: "Uscite fisse", val: `${Math.round(fixedTot)}<small> €</small>`, sub: `${(b.fixed || []).length} al mese` })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="moneyBudget"', icon: "chart", title: "Budget", val: budgetTot ? `${Math.round(budgetTot - m.spentTotal)}<small> €</small>` : "–", sub: budgetTot ? "ti restano" : "da impostare" })}
+      ${addTile("quickLog", "Segna una spesa o entrata")}
     </div></main>`;
 }
 
@@ -210,38 +204,22 @@ function meView() {
   const g = d.game;
   const ws = d.weekScore;
   const lastRep = d.reports.find((r) => r.kind !== "monthly");
-  const row = (act, title, sub, extra = "") => `<button class="list-btn" data-act="${act}" ${extra}><span><span>${title}</span>${sub ? `<br><span class="small muted">${sub}</span>` : ""}</span>${ic("chev")}</button>`;
   const verdict = (pct) => (pct >= 85 ? "Settimana seria. Continua così." : pct >= 65 ? "Discreta, ma puoi fare di più." : pct >= 40 ? "Troppe cose saltate. Va sistemata." : "Così non va. Si riparte da domani.");
   return `<main class="screen">${topbarHtml(esc(p.name || "Tu"), esc(p.email))}
-    <div class="stack-l">
-      <section class="card score-card">
-        <p class="tiny muted">Voto della settimana${ws ? ` · ${ws.done}/${ws.planned} attività` : ""}</p>
-        <div class="row between" style="align-items:flex-end"><div class="num score">${ws ? ws.pct + "<small>%</small>" : "–"}</div>${ring(g.progress, 56, g.level)}</div>
-        <p style="margin-top:6px">${ws && ws.planned >= 3 ? verdict(ws.pct) : "Il voto si calcola man mano che passano le attività della settimana."}</p>
-        <p class="small muted" style="margin-top:6px">${g.points} punti · serie ${g.streak} ${g.streak === 1 ? "giorno" : "giorni"} · record ${g.best}</p>
-        ${lastRep ? `<button class="btn small block" style="margin-top:12px" data-act="openSheet" data-sheet="report" data-i="${d.reports.indexOf(lastRep)}">Report di domenica${lastRep.score !== undefined ? `: ${lastRep.score}%` : ""}</button>` : `<p class="tiny muted" style="margin-top:10px">Ogni domenica sera il coach ti dà il voto sincero della settimana.</p>`}
-      </section>
-      <section><div class="section-head"><h2>Coach</h2></div><div class="card" style="padding:2px 14px">
-        ${row("openSheet", "Cosa sa di te", `${d.memory.length} ricordi`, 'data-sheet="memory"')}
-        ${row("openSheet", "Impostazioni del coach", "tono, solleciti, voce", 'data-sheet="settings"')}
-        ${row("enablePush", "Notifiche", d.pushDevices ? `attive su ${d.pushDevices} ${d.pushDevices === 1 ? "dispositivo" : "dispositivi"}` : "non attive")}
-        ${d.pushDevices ? row("testPush", "Manda una notifica di prova", "") : ""}
-        ${row("openSheet", "Il profilo che il coach ha di te", "", 'data-sheet="profileSummary"')}
-      </div></section>
-      <section><div class="section-head"><h2>La tua app</h2></div><div class="card" style="padding:2px 14px">
-        ${row("openModules", "Moduli", "accendi solo quello che ti serve")}
-        ${row("openSheet", "Routine settimanale", `${d.plan.routine.length} attività`, 'data-sheet="routine"')}
-        ${row("tab", "Agenda della settimana", "", 'data-tab="agenda"')}
-        ${row("editSection", "Esami e tesi", "", 'data-section="study"')}
-        ${row("editSection", "Lingue", d.plan.languages.map((l) => l.name).join(", "), 'data-section="languages"')}
-        ${row("editSection", "Date importanti", `${d.plan.importantDates.length} date`, 'data-section="importantDates"')}
-        ${modOn("fumo") ? row("editSection", "Sigarette", d.plan.smoking?.active ? `limite di oggi: ${d.smoking.limit ?? "—"}` : "non attivo", 'data-section="smoking"') : ""}
-        ${modOn("acqua") ? row("editSection", "Acqua", d.plan.water?.enabled ? `ogni ${d.plan.water.everyHours} ore` : "spento", 'data-section="water"') : ""}
-      </div></section>
-      ${d.reports.length ? `<section><div class="section-head"><h2>Report</h2></div><div class="card" style="padding:2px 14px">${d.reports.slice(0, 8).map((r, i) => `<button class="list-btn" data-act="openSheet" data-sheet="report" data-i="${i}"><span><b>${esc(r.title)}</b><br><span class="small muted">${r.kind === "monthly" ? "Mese" : "Settimana"} · ${itDate(r.to, false)}${r.score !== undefined ? ` · ${r.score}%` : ""}</span></span>${ic("chev")}</button>`).join("")}</div></section>` : ""}
-      <section class="stack"><button class="btn block" data-act="regenPlan">Rifai il piano da capo</button><button class="btn ghost block" data-act="redoInterview">Rifai l'intervista iniziale</button><button class="btn danger block" data-act="logout">Esci</button></section>
-    </div>
-  </main>`;
+    <section class="card led score-card">
+      <p class="tiny muted">Voto della settimana${ws ? ` · ${ws.done}/${ws.planned} attività` : ""}</p>
+      <div class="row between" style="align-items:flex-end"><div class="num score">${ws ? ws.pct + "<small>%</small>" : "–"}</div>${ring(g.progress, 56, g.level)}</div>
+      <p style="margin-top:6px">${ws && ws.planned >= 3 ? verdict(ws.pct) : "Il voto si calcola man mano che passano le attività della settimana."}</p>
+      <p class="small muted" style="margin-top:6px">${g.points} punti · serie ${g.streak} ${g.streak === 1 ? "giorno" : "giorni"} · record ${g.best}</p>
+    </section>
+    <div class="tiles" style="margin-top:14px">
+      ${tile({ act: "openSheet", attrs: 'data-sheet="meCoach"', icon: "coach", title: "Coach", sub: `${d.memory.length} ricordi · tono e voce` })}
+      ${tile({ act: "openModules", icon: "spark", title: "Moduli", sub: "accendi solo ciò che serve" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="routine"', icon: "agenda", title: "Routine", val: d.plan.routine.length, sub: "attività a settimana" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="meReports"', icon: "chart", title: "Report", val: lastRep?.score !== undefined ? `${lastRep.score}<small>%</small>` : d.reports.length || "–", sub: lastRep ? "ultima domenica" : "arriva domenica sera" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="mePlan"', icon: "edit", title: "Il tuo piano", sub: "esami, lingue, date" })}
+      ${tile({ act: "openSheet", attrs: 'data-sheet="meAccount"', icon: "user", title: "Account", sub: "notifiche, esci" })}
+    </div></main>`;
 }
 
 // ---------- Fogli ----------
@@ -286,7 +264,6 @@ Object.assign(SHEETS, {
   },
 
   course: {
-    tall: true,
     render({ id }) {
       const c = (S.data.courses || []).find((x) => x.id === id);
       if (!c) return head("Corso");
@@ -309,7 +286,6 @@ Object.assign(SHEETS, {
   },
 
   unit: {
-    tall: true,
     render({ id, u }) {
       const c = (S.data.courses || []).find((x) => x.id === id);
       const unit = c?.units.find((x) => x.id === u);
@@ -325,7 +301,6 @@ Object.assign(SHEETS, {
   },
 
   cquiz: {
-    tall: true,
     render(pr) {
       const c = (S.data.courses || []).find((x) => x.id === pr.id);
       if (!c) return head("Quiz");
@@ -349,7 +324,6 @@ Object.assign(SHEETS, {
   },
 
   pathList: {
-    tall: true,
     render() {
       const data = S.data.learn?.[S.learnLang] || {};
       const lessons = data.lessons || {};
@@ -426,7 +400,6 @@ Object.assign(SHEETS, {
   },
 
   bodyForm: {
-    tall: true,
     render() {
       const b = S.draft;
       const busy = S.busy?.body;
@@ -436,9 +409,9 @@ Object.assign(SHEETS, {
           ${field("Su cosa insistere", bindInput("focus", "text", 'placeholder="Es. gambe e fiato"'))}
           <div class="form-grid">${field("Altezza (cm)", bindInput("height", "number"))}${field("Peso oggi (kg)", bindInput("weightStart", "number"))}${field("Peso obiettivo", bindInput("weightGoal", "number"))}${field("Allenamenti/sett.", bindInput("daysPerWeek", "number"))}</div>
           ${field("Esperienza", bindInput("background", "text", 'placeholder="Es. 20 anni di judo agonistico, fermo da 2 anni"'))}
-          <div><p class="small muted" style="margin-bottom:8px">Fase</p><div class="chips">${["limitata", "recupero", "completa"].map((p) => `<button class="chip${b.phase === p ? " on" : ""}" data-act="draftSet" data-path="phase" data-v="${p}">${PHASE_LABEL[p]}</button>`).join("")}</div></div>
+          <div><p class="small muted" style="margin-bottom:8px">Come stai adesso</p><div class="chips">${["limitata", "recupero", "completa"].map((p) => `<button class="chip${b.phase === p ? " on" : ""}" data-act="draftSet" data-path="phase" data-v="${p}">${PHASE_LABEL[p]}</button>`).join("")}</div><p class="small muted" style="margin-top:8px">${PHASE_HELP[b.phase] || ""}</p></div>
           ${b.phase !== "completa" ? `${field("Infortunio o limitazione", bindInput("limitation", "text", 'placeholder="Es. gesso alla gamba destra"'))}${field("Fino a quando (circa)", bindInput("limitationUntil", "date"))}<p class="tiny muted">In fase limitata il coach non mette mai esercizi sulla parte infortunata. Chiedi comunque all'ortopedico cosa puoi fare.</p>` : ""}
-          <button class="btn primary block" data-act="saveBody" ${busy ? "disabled" : ""}>${busy ? `<span class="spin-s"></span>Preparo le schede…` : "Salva e prepara le schede"}</button>
+          <button class="btn primary block" data-act="saveBody" ${busy ? "disabled" : ""}>${busy ? `<span class="spin-s"></span>Salvo…` : "Salva"}</button>
         </div>`;
     },
   },
@@ -458,6 +431,189 @@ Object.assign(SHEETS, {
       return `${head("Moduli", "Accendi solo quello che ti serve: il resto sparisce dall'app.")}
         <div class="card" style="padding:2px 14px">${list.map(([k, l, dsc]) => `<button class="list-btn" data-act="toggleModule" data-k="${k}"><span><span>${l}</span><br><span class="small muted">${dsc}</span></span><span class="switch${mods[k] !== false ? " on" : ""}"><i></i></span></button>`).join("")}</div>
         <button class="btn primary block" style="margin-top:14px" data-act="saveModules">Salva</button>`;
+    },
+  },
+});
+
+// ---------- Fogli di dettaglio dei riquadri ----------
+const listRow = (act, title, sub, extra = "") => `<button class="list-btn" data-act="${act}" ${extra}><span><span>${title}</span>${sub ? `<br><span class="small muted">${sub}</span>` : ""}</span>${ic("chev")}</button>`;
+const PHASE_HELP = {
+  limitata: "Hai un infortunio: alleni solo quello che puoi, senza mai toccare la parte infortunata.",
+  recupero: "L'infortunio è passato: la parte infortunata riparte piano, il resto si allena normalmente.",
+  completa: "Ti alleni normalmente, con i carichi che salgono.",
+};
+
+Object.assign(SHEETS, {
+  mission: {
+    render({ m }) {
+      const mission = (S.data.plan.missions || []).find((x) => x.id === m);
+      if (!mission) return head("Missione");
+      return `${head(esc(mission.title))}${missionCard(mission)}`;
+    },
+  },
+  thesis: {
+    render() {
+      const th = S.data.plan.study?.thesis;
+      return `${head(esc(th?.title || "Tesi"), th?.deadline ? "consegna " + shortDate(th.deadline) : "")}${th ? thesisCard(th) : ""}`;
+    },
+  },
+  goals: {
+    render() {
+      const goals = S.data.plan.goals || [];
+      return `${head("Obiettivi")}${goals
+        .map((gl, gi) => `<div class="card" style="margin-bottom:10px"><b>${esc(gl.title)}</b>${gl.milestones.map((x, mi) => `<button class="list-btn" data-act="toggleMilestone" data-g="${gi}" data-m="${mi}" style="padding:8px 2px"><span class="small ${x.done ? "faint" : ""}" style="${x.done ? "text-decoration:line-through" : ""}">${esc(x.title)}</span><span class="check ${x.done ? "done" : ""}" style="width:24px;height:24px">${ic("check")}</span></button>`).join("")}</div>`)
+        .join("")}<button class="btn small ghost" data-act="editSection" data-section="goals">Modifica</button>`;
+    },
+  },
+  doneMissions: {
+    render() {
+      return `${head("Missioni compiute")}${(S.data.plan.missions || []).filter((m) => m.done).map((m) => `<div class="card row between" style="margin-bottom:8px"><span>${esc(m.title)}</span><span class="pill ok">Compiuta</span></div>`).join("")}`;
+    },
+  },
+  language: {
+    render({ code }) {
+      const L = (S.data.plan.languages || []).find((l) => l.code === code);
+      return `${head(esc(L?.name || "Lingua"))}${languageBlock(code)}`;
+    },
+  },
+
+  bodyPhase: {
+    render() {
+      const b = S.data.plan.body;
+      const phases = ["limitata", "recupero", "completa"];
+      return `${head("Come stai", "Le schede cambiano in base a questo")}
+        <div class="card" style="padding:2px 14px">${phases.map((p) => `<button class="list-btn" data-act="bodyPhase" data-phase="${p}"><span><span style="${p === b.phase ? "color:var(--acc);font-weight:600" : ""}">${PHASE_LABEL[p]}</span><br><span class="small muted">${PHASE_HELP[p]}</span></span>${p === b.phase ? `<span class="check done" style="width:26px;height:26px;flex:none">${ic("check")}</span>` : ""}</button>`).join("")}</div>
+        ${b.limitation ? `<p class="small" style="margin-top:12px">${esc(b.limitation)}${b.limitationUntil ? ` · fino al ${shortDate(b.limitationUntil)}` : ""}</p>` : ""}
+        ${b.phaseNote ? `<p class="small muted" style="margin-top:8px">${esc(b.phaseNote)}</p>` : ""}`;
+    },
+  },
+  bodyWorkouts: {
+    render() {
+      const ws = bodyWorkoutsList();
+      return `${head("Le schede", PHASE_LABEL[S.data.plan.body?.phase] || "")}
+        ${ws.length ? ws.map((w) => `<div class="card" style="margin-bottom:10px"><div class="row between"><b>${esc(w.name)}</b><span class="tiny muted">${w.exercises.length} esercizi</span></div>${w.focus ? `<p class="small muted">${esc(w.focus)}</p>` : ""}${w.exercises.map((e) => `<div class="row between small" style="margin-top:8px;flex-wrap:nowrap"><span>${esc(e.name)}</span><span class="faint" style="flex:none">${e.sets}×${esc(e.reps)}${e.rest ? " · " + esc(e.rest) : ""}</span></div>`).join("")}</div>`).join("") : `<p class="muted">Nessuna scheda per questa fase.</p>`}
+        <button class="btn primary block" style="margin-top:8px" data-act="bodyWorkouts" ${S.data.plan.body?.building ? "disabled" : ""}>${S.data.plan.body?.building ? `<span class="spin-s"></span>Preparo le schede…` : ws.length ? "Rifai le schede" : "Prepara le schede"}</button>
+        <p class="tiny muted" style="margin-top:10px">In palestra apri l'attività dalla giornata: trovi la scheda di oggi, a rotazione.</p>`;
+    },
+  },
+  bodyProtein: {
+    render() {
+      const b = S.data.plan.body;
+      const prot = sumOf(S.data.logsToday.filter((l) => l.type === "proteine").map((l) => l.value));
+      const meals = (S.data.stats14.meals || []).slice(-4);
+      return `${head("Proteine di oggi")}
+        <div class="num" style="font-size:48px;font-weight:700">${Math.round(prot)}<span class="faint" style="font-size:18px">${b.proteinTarget ? " / " + b.proteinTarget : ""} g</span></div>
+        ${b.proteinTarget ? `<div class="bar ${prot >= b.proteinTarget ? "ok" : "now"}" style="margin-top:8px"><i style="width:${Math.min(100, (prot / b.proteinTarget) * 100)}%"></i></div>` : ""}
+        <div class="row" style="margin-top:14px"><button class="btn grow" data-act="addProtein" data-g="20">+20 g</button><button class="btn grow" data-act="addProtein" data-g="30">+30 g</button><button class="btn grow" data-act="quickLog" data-type="pasto">Pasto</button></div>
+        <p class="small muted" style="margin-top:10px">20 g ≈ 3 uova, uno yogurt greco grande o 100 g di petto di pollo.</p>
+        ${meals.length ? `<div class="section-head" style="margin-top:14px"><h3>Ultimi pasti</h3></div>${meals.map((x) => `<p class="small" style="margin-top:6px">${esc(x.note)} <span class="faint">${x.date.slice(8)}/${x.date.slice(5, 7)}</span></p>`).join("")}` : ""}`;
+    },
+  },
+  bodyWeight: {
+    render() {
+      const b = S.data.plan.body;
+      const ws = bodyWeights();
+      const last = ws[ws.length - 1]?.value ?? b.weightStart;
+      return `${head("Peso")}
+        <div class="stat-row"><div class="stat" style="background:var(--s2)"><div class="v">${b.weightStart ?? "–"}<small>kg</small></div><div class="k">partenza</div></div><div class="stat" style="background:var(--s2)"><div class="v">${last ?? "–"}<small>kg</small></div><div class="k">ultimo</div></div><div class="stat" style="background:var(--s2)"><div class="v">${b.weightGoal ?? "–"}<small>kg</small></div><div class="k">obiettivo</div></div></div>
+        ${ws.length > 1 ? barChart(ws.slice(-10).map((w) => w.value), { labels: ws.slice(-10).map((w) => w.date.slice(8)), height: 100, color: "var(--acc)" }) : `<p class="small muted" style="margin-top:12px">Pesati una volta a settimana, la mattina: qui vedi l'andamento.</p>`}
+        <button class="btn primary block" style="margin-top:14px" data-act="quickLog" data-type="peso">Pesati</button>`;
+    },
+  },
+  bodyStats: {
+    render() {
+      const s = S.data.stats14;
+      const labels = s.days.map((x) => DOW_SHORT[dowOf(x)][0].toUpperCase());
+      return `${head("Allenamenti", "ultimi 14 giorni")}${barChart(s.workouts, { labels, height: 100, color: "var(--acc)" })}
+        <p class="small muted">${sumOf(s.workouts.slice(-7))} allenamenti negli ultimi 7 giorni · sonno medio ${s.sleepAvg ?? "–"} h</p>`;
+    },
+  },
+
+  moneyIncome: {
+    render() {
+      const m = S.data.statsMonth;
+      const rows = Object.entries(m.incomeByCat || {});
+      return `${head("Entrate del mese", fmtEur(m.income))}${rows.length ? `<div class="card">${rows.map(([k, v]) => `<div class="row between" style="margin:6px 0"><span>${esc(k)}</span><b>${fmtEur(v)}</b></div>`).join("")}</div>` : `<p class="muted">Nessuna entrata segnata questo mese.</p>`}
+        <button class="btn primary block" style="margin-top:14px" data-act="quickLog" data-type="entrata">+ Entrata</button>`;
+    },
+  },
+  moneySpent: {
+    render() {
+      const m = S.data.statsMonth;
+      const rows = Object.entries(m.spentByCat || {}).sort((a, b) => b[1] - a[1]);
+      return `${head("Spese del mese", fmtEur(m.spentTotal))}${rows.length ? `<div class="card">${rows.map(([k, v]) => `<div class="row between" style="margin:6px 0"><span>${esc(k)}</span><b>${fmtEur(v)}</b></div>`).join("")}</div>` : `<p class="muted">Nessuna spesa segnata questo mese.</p>`}
+        <button class="btn primary block" style="margin-top:14px" data-act="quickLog" data-type="spesa">+ Spesa</button>`;
+    },
+  },
+  moneySavings: {
+    render() {
+      const sg = S.data.plan.budget?.savingsGoal;
+      if (!sg) return head("Risparmio");
+      const saved = Number(sg.saved) || 0;
+      const left = Math.max(0, sg.target - saved);
+      const months = sg.deadline ? Math.max(1, Math.ceil(daysBetween(S.data.today, sg.deadline) / 30)) : null;
+      return `${head(esc(sg.title), sg.deadline ? "entro " + shortDate(sg.deadline) : "")}
+        <div class="num" style="font-size:48px;font-weight:700">${Math.round(saved)}<span class="faint" style="font-size:18px"> / ${sg.target} €</span></div>
+        <div class="bar ok" style="margin-top:8px"><i style="width:${sg.target ? Math.min(100, (saved / sg.target) * 100) : 0}%"></i></div>
+        <p style="margin-top:12px">${left ? `Mancano ${fmtEur(left)}${months ? `: circa <b>${fmtEur(Math.ceil(left / months))} al mese</b>.` : "."}` : "Obiettivo raggiunto."}</p>
+        <button class="btn primary block" style="margin-top:14px" data-act="quickLog" data-type="risparmio">Metti da parte</button>
+        <button class="btn ghost block" style="margin-top:8px" data-act="editSection" data-section="budget">Cambia obiettivo</button>`;
+    },
+  },
+  moneyFixed: {
+    render() {
+      const b = S.data.plan.budget || {};
+      const fixed = [...(b.fixed || [])].sort((x, y) => x.day - y.day);
+      return `${head("Uscite fisse", fmtEur(sumOf(fixed.map((f) => f.amount))) + " al mese")}${fixed.length ? `<div class="card">${fixed.map((f) => `<div class="row between" style="margin:6px 0"><span>${esc(f.title)} <span class="faint small">il ${f.day}</span></span><b>${fmtEur(f.amount)}</b></div>`).join("")}</div>` : `<p class="muted">Abbonamenti, telefono, palestra: aggiungili e ti avviso il giorno in cui escono.</p>`}
+        <button class="btn block" style="margin-top:14px" data-act="editSection" data-section="budget">Modifica</button>`;
+    },
+  },
+  moneyBudget: {
+    render() {
+      const m = S.data.statsMonth;
+      const cats = Object.entries(S.data.plan.budget?.categories || {});
+      return `${head("Budget del mese")}${cats.length ? cats.map(([k, v]) => { const sp = m.spentByCat[k] || 0; const r = v ? sp / v : 0; return `<div style="margin-top:12px"><div class="row between small"><span>${esc(k)}</span><span style="${r > 1 ? "color:var(--bad)" : ""}">${Math.round(sp)} / ${v} €</span></div><div class="bar ${r > 1 ? "bad" : r > 0.8 ? "now" : "ok"}" style="margin-top:5px"><i style="width:${Math.min(100, r * 100)}%"></i></div></div>`; }).join("") : `<p class="muted">Dai un tetto alle categorie di spesa (cibo, uscite...).</p>`}
+        <button class="btn block" style="margin-top:16px" data-act="editSection" data-section="budget">Modifica budget</button>`;
+    },
+  },
+
+  meCoach: {
+    render() {
+      const d = S.data;
+      return `${head("Coach")}<div class="card" style="padding:2px 14px">
+        ${listRow("openSheet", "Cosa sa di te", `${d.memory.length} ricordi`, 'data-sheet="memory"')}
+        ${listRow("openSheet", "Tono, solleciti e voce", "", 'data-sheet="settings"')}
+        ${listRow("openSheet", "Il profilo che il coach ha di te", "", 'data-sheet="profileSummary"')}
+      </div><p class="small muted" style="margin-top:12px">Puoi chiedere tutto direttamente al coach: "togli lo spagnolo", "parlami a voce", "sposta la palestra alle 17".</p>`;
+    },
+  },
+  meReports: {
+    render() {
+      const d = S.data;
+      return `${head("Report")}${d.reports.length ? `<div class="card" style="padding:2px 14px">${d.reports.slice(0, 12).map((r, i) => listRow("openSheet", `<b>${esc(r.title)}</b>`, `${r.kind === "monthly" ? "Mese" : "Settimana"} · ${itDate(r.to, false)}${r.score !== undefined ? ` · ${r.score}%` : ""}`, `data-sheet="report" data-i="${i}"`)).join("")}</div>` : `<p class="muted">Il primo report arriva domenica sera, con il voto sincero della settimana.</p>`}`;
+    },
+  },
+  mePlan: {
+    render() {
+      const d = S.data;
+      return `${head("Il tuo piano")}<div class="card" style="padding:2px 14px">
+        ${listRow("tab", "Agenda della settimana", "", 'data-tab="agenda"')}
+        ${listRow("editSection", "Esami e tesi", "", 'data-section="study"')}
+        ${listRow("editSection", "Lingue", d.plan.languages.map((l) => l.name).join(", "), 'data-section="languages"')}
+        ${listRow("editSection", "Date importanti", `${d.plan.importantDates.length} date`, 'data-section="importantDates"')}
+        ${modOn("fumo") ? listRow("editSection", "Sigarette", d.plan.smoking?.active ? `limite di oggi: ${d.smoking.limit ?? "—"}` : "non attivo", 'data-section="smoking"') : ""}
+        ${modOn("acqua") ? listRow("editSection", "Acqua", d.plan.water?.enabled ? `ogni ${d.plan.water.everyHours} ore` : "spento", 'data-section="water"') : ""}
+      </div>
+      <div class="stack" style="margin-top:14px"><button class="btn block" data-act="regenPlan">Rifai il piano da capo</button><button class="btn ghost block" data-act="redoInterview">Rifai l'intervista iniziale</button></div>`;
+    },
+  },
+  meAccount: {
+    render() {
+      const d = S.data;
+      return `${head("Account", esc(d.profile.email))}<div class="card" style="padding:2px 14px">
+        ${listRow("enablePush", "Notifiche", d.pushDevices ? `attive su ${d.pushDevices} ${d.pushDevices === 1 ? "dispositivo" : "dispositivi"}` : "non attive")}
+        ${d.pushDevices ? listRow("testPush", "Manda una notifica di prova", "") : ""}
+      </div><button class="btn danger block" style="margin-top:14px" data-act="logout">Esci</button>`;
     },
   },
 });

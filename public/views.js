@@ -17,6 +17,7 @@ function visibleTabs() {
   return ALL_TABS.filter((t) => !t.mod || modOn(t.mod));
 }
 const TABS = [...ALL_TABS, { id: "tu" }, { id: "agenda" }];
+const SEC_COLOR = { oggi: "#22d3ee", missioni: "#3b82f6", studio: "#a78bfa", corpo: "#34d399", soldi: "#fbbf24", tu: "#22d3ee", agenda: "#22d3ee" };
 const STATUS_LABEL = { done: "Fatto", skipped: "Saltato", started: "In corso", snoozed: "Rimandato" };
 
 function render() {
@@ -39,6 +40,7 @@ function render() {
     afterRender();
     return;
   }
+  document.body.dataset.sec = S.tab;
   const views = { oggi: homeView, agenda: agendaView, missioni: missionsView, studio: studyView, corpo: bodyView, soldi: moneyView, tu: meView };
   app.innerHTML = (views[S.tab] || homeView)() + fabHtml() + tabsHtml();
   afterRender();
@@ -53,7 +55,7 @@ function afterRender() {
 
 function tabsHtml() {
   return `<nav class="tabs" aria-label="Sezioni"><div class="tabs-inner">${visibleTabs().map(
-    (t) => `<button class="tab${S.tab === t.id ? " on" : ""}" data-act="tab" data-tab="${t.id}" aria-current="${S.tab === t.id ? "page" : "false"}">${ic(t.icon)}<span>${t.label}</span></button>`
+    (t) => `<button class="tab${S.tab === t.id ? " on" : ""}" style="--tc:${SEC_COLOR[t.id]}" data-act="tab" data-tab="${t.id}" aria-current="${S.tab === t.id ? "page" : "false"}">${ic(t.icon)}<span>${t.label}</span></button>`
   ).join("")}</div></nav>`;
 }
 
@@ -298,19 +300,22 @@ function timelineHtml(items, date) {
       laneEnd[lane] = e;
       const top = Y(s);
       const hgt = Math.max(Y(e) - top - 4, 46);
-      const st = it.state?.status || "";
+      let st = it.state?.status || "";
       const curr = isToday && S._currentId === it.id;
+      // passata e mai fatta: rossa
+      if (!st && !curr && (date < S.data.today || (isToday && e < nowM))) st = "past-open";
       const compact = hgt < 58;
       return `<div class="tl-block ${st}${curr ? " current" : ""}${lane ? " lane2" : ""}${compact ? " compact" : ""}" style="top:${top.toFixed(0)}px;height:${hgt.toFixed(0)}px;--c:${catColor(it.category)}">
         <button class="tb-main" data-act="openItem" data-id="${it.id}" data-date="${date}">
-          <span class="tb-time">${it.start}${it.end && !compact ? "–" + it.end : ""}${st && st !== "done" ? ` · ${STATUS_LABEL[st]}` : ""}</span>
+          <span class="tb-time">${it.start}${it.end && !compact ? "–" + it.end : ""}${st === "past-open" ? " · Non fatta" : st && st !== "done" ? ` · ${STATUS_LABEL[st]}` : st === "done" ? " · Fatta" : ""}</span>
           <b>${esc(it.title)}</b>${hgt > 70 && it.location ? `<span class="tb-sub">${esc(it.location)}</span>` : ""}
         </button>
         <button class="tb-check" data-act="quickDone" data-id="${it.id}" data-date="${date}" aria-label="Segna come fatto">${st === "skipped" ? ic("x") : ic("check")}</button>
       </div>`;
     })
     .join("");
-  const nowLine = isToday && nowM >= t0 && nowM <= t1 ? `<div class="tl-now" style="top:${Y(nowM).toFixed(0)}px"></div>` : "";
+  const hm = `${String(Math.floor(nowM / 60) % 24).padStart(2, "0")}:${String(nowM % 60).padStart(2, "0")}`;
+  const nowLine = isToday && nowM >= t0 && nowM <= t1 ? `<div class="tl-now" style="top:${Y(nowM).toFixed(0)}px"><span>Adesso ${hm}</span></div>` : "";
   return `<div class="day-tl" style="height:${(H + 8).toFixed(0)}px">${hours}${free}${blocks}${nowLine}</div>`;
 }
 
@@ -391,20 +396,6 @@ function homeView() {
         : `<div class="proposal"><p class="small" style="color:var(--now);font-weight:600">Proposta del coach</p><p style="margin-top:4px">${esc(p.summary)}</p><div class="row" style="margin-top:10px"><button class="btn small primary" data-act="proposal" data-id="${p.id}" data-accept="1">Approva</button><button class="btn small ghost" data-act="proposal" data-id="${p.id}">No grazie</button></div></div>`
     )
     .join("");
-  const checkinDue = d.todayItems.find((i) => i.kind === "checkin" && i.state?.status !== "done" && toMin(i.start) <= nowMinutes());
-  const lastCoach = [...d.chat].reverse().find((m) => m.role !== "user" && m.kind !== "interview");
-
-  // Missioni in corso: stato e prossima tappa
-  const missions = modOn("missioni") ? (d.plan.missions || []).filter((m) => !m.done).slice(0, 4) : [];
-  const missionGrid = missions.length
-    ? `<section><div class="section-head" style="margin-bottom:8px"><h2 style="font-size:18px">Missioni</h2><button class="link small" data-act="tab" data-tab="missioni">Tutte</button></div><div class="grid2">${missions
-        .map((m) => {
-          const st = missionStatus(m, d.today);
-          return `<button class="ms-mini" data-act="tab" data-tab="missioni"><b>${esc(m.title)}</b>${missionLabel(st)}<span class="tiny muted">${st.next ? esc(st.next.title) : "Tutte le tappe fatte"}</span></button>`;
-        })
-        .join("")}</div></section>`
-    : "";
-
   return `<main class="screen">
     ${topbarHtml(name ? "Ciao " + esc(name) : "Ciao", itDate(d.today))}
     <div class="stack">
@@ -412,15 +403,6 @@ function homeView() {
       ${nowCard}
       ${props}
       ${d.dayOff ? `<div class="banner">${ic("moon")}<span><b>Giornata no attiva</b><br><span class="small muted">Niente solleciti oggi. Fai il minimo, domani si riparte.</span> <button class="link small" data-act="dayOff" data-on="0">Disattiva</button></span></div>` : ""}
-      ${checkinDue ? `<button class="btn now block" data-act="checkin">Fai il bilancio della giornata</button>` : ""}
-      ${missionGrid}
-      ${lastCoach ? `<button class="coach-peek" data-act="openSheet" data-sheet="chat"><span class="cp-dot">${ic("coach")}</span><span class="cp-text">${esc(plainForSpeech(lastCoach.text).slice(0, 140))}</span></button>` : ""}
-      <div class="quick">
-        <button class="q-btn" data-act="quickLog">${ic("plus")}<span>Registra</span></button>
-        <button class="q-btn" data-act="openSheet" data-sheet="taskForm">${ic("agenda")}<span>Impegno</span></button>
-        ${d.plan.smoking?.active && modOn("fumo") ? `<button class="q-btn" data-act="craving">${ic("flame")}<span>Voglia</span></button>` : ""}
-        <button class="q-btn" data-act="dayOff" data-on="${d.dayOff ? "0" : "1"}">${ic("moon")}<span>${d.dayOff ? "Riprendo" : "Giornata no"}</span></button>
-      </div>
     </div>
     <section class="section">
       <div class="section-head"><h2>La tua giornata</h2><span class="muted small">${doneN}/${items.length} fatte</span></div>

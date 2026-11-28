@@ -321,9 +321,10 @@ const Voice = {
     this.rec.start(250);
     this.startedAt = Date.now();
     if (!this.pressAt) this.tapMode = true; // rilasciato mentre chiedeva il permesso
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    stopSpeaking();
     showRecHint(true);
     $$(".mic").forEach((m) => m.classList.add("rec"));
+    $(".fab")?.classList.add("listening");
   },
   async stop(send = true) {
     const rec = this.rec;
@@ -331,6 +332,7 @@ const Voice = {
     this.rec = null;
     this.tapMode = false;
     $$(".mic").forEach((m) => m.classList.remove("rec"));
+    $(".fab")?.classList.remove("listening");
     showRecHint(false);
     const done = new Promise((r) => (rec.onstop = r));
     try {
@@ -419,12 +421,18 @@ document.addEventListener("pointerdown", (e) => {
   fabTimer = setTimeout(() => {
     fabHeld = true;
     S.voiceCtx = null;
-    openSheet("chat");
+    // parli tenendo premuto: la pagina resta visibile, la risposta arriva nella striscia
     Voice.pressAt = Date.now() - 400;
     Voice.start();
   }, 350);
 });
 document.addEventListener("pointerup", (e) => {
+  if (fabHeld && Voice.rec && !S.sheet) {
+    fabHeld = false;
+    Voice.pressAt = 0;
+    Voice.stop(true);
+    return;
+  }
   if (!fabTimer) return;
   clearTimeout(fabTimer);
   fabTimer = null;
@@ -453,7 +461,45 @@ function itVoices() {
 }
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => S.sheet?.name === "settings" && renderSheet();
 
-function speak(text, lang = "it-IT") {
+// Voce naturale dal server (Gemini); se non va, voce del telefono.
+const audioEl = typeof Audio !== "undefined" ? new Audio() : null;
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked || !audioEl) return;
+  audioUnlocked = true;
+  audioEl.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+  audioEl.play().catch(() => {});
+}
+document.addEventListener("pointerdown", unlockAudio, { capture: true });
+let speakSeq = 0;
+async function speak(text, lang = "it-IT") {
+  const seq = ++speakSeq;
+  const set = S.data?.profile?.settings || {};
+  if (audioEl && set.voiceEngine !== "telefono") {
+    try {
+      audioEl.pause();
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+      const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + S.token }, body: JSON.stringify({ text: plainForSpeech(text).slice(0, 1200), lang }) });
+      if (!res.ok) throw new Error("tts " + res.status);
+      const blob = await res.blob();
+      if (seq !== speakSeq) return;
+      audioEl.src = URL.createObjectURL(blob);
+      await audioEl.play();
+      return;
+    } catch (e) {
+      console.warn("voce naturale non disponibile", e);
+      if (seq !== speakSeq) return;
+    }
+  }
+  speakDevice(text, lang);
+}
+function stopSpeaking() {
+  speakSeq++;
+  audioEl?.pause();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function speakDevice(text, lang = "it-IT") {
   if (!("speechSynthesis" in window)) return;
   const set = S.data?.profile?.settings || {};
   speechSynthesis.cancel();
@@ -479,6 +525,8 @@ async function sendChat(text, opts = {}) {
   unlockSpeech();
   S.chatLocal = text ? [{ role: "user", text, voice: opts.voice }] : [];
   S.chatBusy = true;
+  const useStrip = !S.sheet && S.data?.profile?.onboarded;
+  if (useStrip) showStrip(text ? `“${text}”` : "", true);
   renderChatAreas();
   try {
     const r = await api("/api/chat", {
@@ -488,6 +536,7 @@ async function sendChat(text, opts = {}) {
     S.chatLocal = [];
     S.chatBusy = false;
     setData(r.state);
+    if (useStrip && !S.sheet) showStrip(r.reply, false);
     const mode = S.data?.profile?.settings?.voiceReply || "auto";
     if (mode === "sempre" || (mode === "auto" && opts.voice)) speak(r.reply);
     const types = new Set((r.effects || []).map((e) => e.type));
@@ -498,9 +547,29 @@ async function sendChat(text, opts = {}) {
   } catch (e) {
     S.chatLocal = text ? [{ role: "user", text, failed: true }] : [];
     S.chatBusy = false;
+    hideStrip();
     renderChatAreas();
     toast(e.message);
   }
+}
+
+// Striscia del coach sopra la pagina (quando gli parli senza aprire la chat)
+let stripT = null;
+function showStrip(text, busy) {
+  let el = $("#coach-strip");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "coach-strip";
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<p class="cs-who">${ic("coach")}${busy ? "Il coach sta pensando…" : "Coach · tocca per la chat"}</p>${text ? `<div class="cs-text">${busy ? esc(text) : md(text)}</div>` : ""}<button class="cs-x" data-act="hideStrip" aria-label="Chiudi">${ic("x")}</button>`;
+  el.dataset.act = "openStripChat";
+  clearTimeout(stripT);
+  if (!busy) stripT = setTimeout(hideStrip, 15000);
+}
+function hideStrip() {
+  clearTimeout(stripT);
+  $("#coach-strip")?.remove();
 }
 
 function msgHtml(m) {

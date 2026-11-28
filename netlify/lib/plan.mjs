@@ -501,6 +501,8 @@ export function normMission(m = {}) {
     why: String(m.why || "").slice(0, 300),
     details: String(m.details || "").slice(0, 2000),
     courseId: m.courseId || null,
+    building: !!m.building,
+    error: m.error ? String(m.error).slice(0, 200) : null,
     done: !!m.done,
     steps: (m.steps || []).map((x) => ({
       id: x.id || shortId("st"),
@@ -548,6 +550,7 @@ export function normBody(b) {
     proteinTarget: num(b.proteinTarget),
     daysPerWeek: num(b.daysPerWeek) || 4,
     phaseNote: String(b.phaseNote || "").slice(0, 600),
+    building: !!b.building,
     updated: Date.now(),
   };
 }

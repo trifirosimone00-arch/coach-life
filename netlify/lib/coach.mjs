@@ -10,7 +10,8 @@ import {
 import {
   setItemStatus, addTask, updateTask, deleteTask, editRoutine, addProposal, remember, forget, appendChat, setDayOff,
 } from "./actions.mjs";
-import { missionsForContext, coursesForContext, createMission, replanMission } from "./grow.mjs";
+import { missionsForContext, coursesForContext, createMissionPlaceholder, fillMission, replanMission } from "./grow.mjs";
+import { startJob } from "./jobs.mjs";
 
 export const MODEL_CHAT = () => env("COACH_MODEL", "claude-haiku-5-5");
 export const MODEL_SMART = () => env("COACH_MODEL_SMART", "claude-sonnet-5-5");
@@ -123,6 +124,8 @@ export async function buildContext(uid, opts = {}) {
     const prot = logs.filter((l) => l.type === "proteine" && l.date === today).reduce((a, l) => a + (l.value || 0), 0);
     lines.push(`\nCORPO: obiettivo ${bd.goal}${bd.focus ? " (" + bd.focus + ")" : ""}, fase ${bd.phase}${bd.limitation ? `, limitazione: ${bd.limitation}${bd.limitationUntil ? " fino al " + bd.limitationUntil : ""}` : ""}. Peso: partenza ${bd.weightStart ?? "?"} kg${w ? `, ultimo ${w.value} kg (${w.date})` : ""}${bd.weightGoal ? `, obiettivo ${bd.weightGoal} kg` : ""}. Proteine oggi ${prot} g${bd.proteinTarget ? " su " + bd.proteinTarget : ""}.${bd.phase === "limitata" ? " In questa fase niente esercizi che coinvolgono la parte infortunata." : ""}`);
   }
+  const mods = plan.modules || {};
+  lines.push(`\nMODULI DELL'APP: ${Object.entries({ missioni: "Missioni", studio: "Studio", lingue: "Lingue", corpo: "Corpo", soldi: "Soldi", fumo: "Fumo", acqua: "Acqua" }).map(([k, l]) => `${l} ${mods[k] === false ? "spento" : "acceso"}`).join(", ")}. Voce del coach: ${profile.settings?.voiceReply === "sempre" ? "parla sempre" : "parla solo se la persona usa la voce"}.`);
   const courses = await getJSON(K.courses(uid), []);
   const cs = coursesForContext(courses);
   if (cs) lines.push(`\nCORSI DI STUDIO:\n${cs}`);
@@ -149,6 +152,9 @@ COME LAVORI:
 - Se la persona ti chiede di cambiare la routine (spostare, aggiungere, togliere attività) fallo subito con edit_routine. Se invece l'idea è tua (es. vedi che salta spesso qualcosa, o è stanca), NON cambiare: usa propose_routine_changes e la persona approverà dall'app.
 - Se un'attività viene saltata: prendi atto (i punti tolti li gestisce l'app), chiedi il motivo se non c'è e RIORGANIZZA LA GIORNATA: con propose_today_changes proponi dove spostarla oggi (in un buco libero, anche in versione corta) o se recuperarla domani. La persona conferma dalla home con Sì.
 - MISSIONI: sono gli obiettivi con scadenza (esami, tesi, trasferimenti, forma fisica...) divisi in tappe datate. Se la persona ne nomina uno nuovo con una scadenza, crealo con create_mission (le tappe le calcola l'app all'indietro dalla scadenza). Quando dice di aver fatto una tappa, spuntala con update_mission_step. Se una missione è INDIETRO, dillo chiaro e proponi come recuperare (anche replan_mission per ridistribuire le tappe).
+- SEI TU L'APP: la persona vuole fare TUTTO parlando con te, come con un assistente. Puoi cambiare ogni cosa: routine, impegni, missioni, corsi, lingue, moduli (accendere/spegnere sezioni), corpo e schede, soldi e budget, impostazioni, voce. Se chiede una cosa, falla subito con gli strumenti e dillo in poche parole; non mandarla a cercare pulsanti nell'app.
+- CANCELLARE: prima di eliminare qualcosa che contiene dati (una missione, un corso, attività della routine, una lingua) chiedi UNA volta "Sei sicuro?" e procedi solo dopo il sì. Per tutto il resto non chiedere conferme.
+- VOCE: se la persona ti chiede di parlarle a voce ("parlami", "rispondimi a voce"), chiama set_voice_mode con on=true; quando dice "basta" o "scrivi e basta", on=false.
 - CORPO: rispetta sempre la fase. In fase "limitata" per un infortunio non proporre mai esercizi che coinvolgono la parte infortunata e ricorda di seguire l'ortopedico o il fisioterapista.
 - Quando impari qualcosa di stabile e utile sulla persona (abitudini, preferenze, persone importanti, vincoli, obiettivi) salvalo con remember. Non salvare cose banali o momentanee.
 - Per vedere i dettagli di una sezione del piano (schede palestra, budget, studio, obiettivi, sigarette...) usa get_plan_section prima di modificarla con update_plan_section, così non perdi niente.
@@ -347,6 +353,39 @@ TOOLS.push(
   }
 );
 
+TOOLS.push(
+  {
+    name: "set_module",
+    description: "Accende o spegne una sezione dell'app: missioni, studio, lingue, corpo, soldi, fumo, acqua.",
+    input_schema: { type: "object", properties: { module: { type: "string", enum: ["missioni", "studio", "lingue", "corpo", "soldi", "fumo", "acqua"] }, on: { type: "boolean" } }, required: ["module", "on"] },
+  },
+  {
+    name: "delete_mission",
+    description: "Elimina una missione (solo dopo che la persona ha confermato).",
+    input_schema: { type: "object", properties: { mission_id: { type: "string" } }, required: ["mission_id"] },
+  },
+  {
+    name: "delete_course",
+    description: "Elimina un corso di studio (solo dopo che la persona ha confermato).",
+    input_schema: { type: "object", properties: { course_id: { type: "string" } }, required: ["course_id"] },
+  },
+  {
+    name: "add_course_link",
+    description: "Aggiunge in Studio un corso collegato con un link (sito o app web che la persona usa già).",
+    input_schema: { type: "object", properties: { title: { type: "string" }, url: { type: "string" } }, required: ["title", "url"] },
+  },
+  {
+    name: "set_body",
+    description: "Imposta o modifica il corpo: goal (massa, dimagrire, forma, fiato, salute), phase (limitata = ha un infortunio, recupero, completa = sta bene), limitation, limitationUntil YYYY-MM-DD, height, weightStart, weightGoal, daysPerWeek, focus, background, proteinTarget. Con make_workouts=true prepara anche le schede nuove per la fase (in background).",
+    input_schema: { type: "object", properties: { body: { type: "object" }, make_workouts: { type: "boolean" } }, required: ["body"] },
+  },
+  {
+    name: "set_voice_mode",
+    description: "on=true: da adesso rispondi sempre anche a voce. on=false: torna a rispondere a voce solo quando la persona ti parla.",
+    input_schema: { type: "object", properties: { on: { type: "boolean" } }, required: ["on"] },
+  }
+);
+
 const INTERVIEW_TOOLS = [
   TOOLS.find((t) => t.name === "remember"),
   {
@@ -409,9 +448,12 @@ async function execTool(uid, ctx, name, input, effects) {
       return { ok: true, note: "Proposta mostrata in home: la persona conferma con Sì." };
     }
     case "create_mission": {
-      const m = await createMission(uid, input);
+      const m = await createMissionPlaceholder(uid, input);
+      const origin = (env("URL") || "").replace(/\/$/, "");
+      if (origin) await startJob(origin, uid, "mission", { missionId: m.id });
+      else await fillMission(uid, m.id);
       effects.push({ type: "mission" });
-      return { ok: true, id: m.id, steps: m.steps.length, first: m.steps[0] };
+      return { ok: true, id: m.id, note: "Missione creata: le tappe le sto calcolando, compaiono tra poco nella sezione Missioni." };
     }
     case "update_mission_step": {
       await update(K.plan(uid), defaultPlan, (p) => {
@@ -430,6 +472,51 @@ async function execTool(uid, ctx, name, input, effects) {
     case "replan_mission":
       await replanMission(uid, input.mission_id);
       effects.push({ type: "mission" });
+      return { ok: true };
+    case "set_module":
+      await update(K.plan(uid), defaultPlan, (p) => {
+        p.modules = { ...(p.modules || {}), [input.module]: !!input.on };
+        return p;
+      });
+      effects.push({ type: "plan" });
+      return { ok: true };
+    case "delete_mission":
+      await update(K.plan(uid), defaultPlan, (p) => {
+        p.missions = (p.missions || []).filter((x) => x.id !== input.mission_id);
+        return p;
+      });
+      effects.push({ type: "mission" });
+      return { ok: true };
+    case "delete_course":
+      await update(K.courses(uid), [], (list) => list.filter((x) => x.id !== input.course_id));
+      effects.push({ type: "plan" });
+      return { ok: true };
+    case "add_course_link": {
+      if (!/^https?:\/\//i.test(input.url || "")) throw new Error("Link non valido");
+      const c = { id: "co" + Math.random().toString(36).slice(2, 9), title: String(input.title).slice(0, 100), goal: "", examDate: null, kind: "link", url: String(input.url).slice(0, 500), status: "ready", units: [], exams: [], created: Date.now() };
+      await update(K.courses(uid), [], (list) => [...list, c]);
+      effects.push({ type: "plan" });
+      return { ok: true };
+    }
+    case "set_body": {
+      await update(K.plan(uid), defaultPlan, (p) => {
+        const next = normPlan({ ...p, body: { ...(p.body || {}), ...(input.body || {}), building: !!input.make_workouts } }, p);
+        next.status = p.status;
+        return next;
+      });
+      if (input.make_workouts) {
+        const origin = (env("URL") || "").replace(/\/$/, "");
+        if (origin) await startJob(origin, uid, "workouts");
+      }
+      effects.push({ type: "plan" });
+      return { ok: true, note: input.make_workouts ? "Schede in preparazione: compaiono tra poco in Corpo." : undefined };
+    }
+    case "set_voice_mode":
+      await update(K.profile(uid), defaultProfile, (p) => {
+        p.settings = { ...p.settings, voiceReply: input.on ? "sempre" : "auto" };
+        return p;
+      });
+      effects.push({ type: "voice", on: !!input.on });
       return { ok: true };
     case "get_plan_section": {
       const plan = await getJSON(K.plan(uid), defaultPlan);

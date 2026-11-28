@@ -32,6 +32,53 @@ Dividi la missione ALL'INDIETRO dalla scadenza fino a oggi in tappe concrete e v
 - Tutto in italiano, titoli brevi (max 12 parole).`;
 }
 
+// Crea subito la missione "in preparazione"; le tappe le calcola il lavoro in background.
+export async function createMissionPlaceholder(uid, input) {
+  const profile = await getJSON(K.profile(uid), defaultProfile);
+  const today = nowParts(profile.tz).date;
+  let deadline = /^\d{4}-\d{2}-\d{2}$/.test(input.deadline || "") ? input.deadline : null;
+  if (deadline && deadline <= today) deadline = null;
+  const m = normMission({ title: input.title, kind: input.kind, deadline, details: input.details, why: input.why || "", start: today, steps: [], building: true });
+  await update(K.plan(uid), defaultPlan, (p) => {
+    p.missions = [...(p.missions || []), m];
+    return p;
+  });
+  return m;
+}
+
+export async function fillMission(uid, missionId) {
+  const [profile, plan] = await Promise.all([getJSON(K.profile(uid), defaultProfile), getJSON(K.plan(uid), defaultPlan)]);
+  const today = nowParts(profile.tz).date;
+  const m = (plan.missions || []).find((x) => x.id === missionId);
+  if (!m) return;
+  try {
+    const gen = await generate("mission_plan", STEPS_SCHEMA, stepsPrompt({ title: m.title, kind: m.kind, deadline: m.deadline, details: m.details, today }), { maxTokens: 5000 });
+    const steps = cleanSteps(gen.steps, today, m.deadline);
+    await update(K.plan(uid), defaultPlan, (p) => {
+      const x = p.missions.find((y) => y.id === missionId);
+      if (x) Object.assign(x, normMission({ ...x, steps, why: x.why || gen.why || "", building: false, error: null }));
+      return p;
+    });
+  } catch (e) {
+    await update(K.plan(uid), defaultPlan, (p) => {
+      const x = p.missions.find((y) => y.id === missionId);
+      if (x) {
+        x.building = false;
+        x.error = "Non sono riuscito a calcolare le tappe";
+      }
+      return p;
+    });
+    throw e;
+  }
+}
+
+function cleanSteps(steps, today, deadline) {
+  return (steps || [])
+    .filter((s) => s.title)
+    .map((s) => ({ title: s.title, due: /^\d{4}-\d{2}-\d{2}$/.test(s.due || "") ? (s.due < today ? today : deadline && s.due > deadline ? deadline : s.due) : null }))
+    .slice(0, 40);
+}
+
 export async function createMission(uid, input) {
   const profile = await getJSON(K.profile(uid), defaultProfile);
   const today = nowParts(profile.tz).date;
@@ -116,6 +163,13 @@ const PHASE_TEXT = {
   completa: "FASE COMPLETA: allenamento completo con progressione dei carichi.",
 };
 
+export async function setBodyBuilding(uid, on) {
+  await update(K.plan(uid), defaultPlan, (p) => {
+    if (p.body) p.body.building = !!on;
+    return p;
+  });
+}
+
 export async function generateWorkouts(uid) {
   const plan = await getJSON(K.plan(uid), defaultPlan);
   const b = plan.body;
@@ -134,7 +188,7 @@ Crea ${Math.min(4, Math.max(2, b.daysPerWeek))} schede diverse (A, B...) da alte
   await update(K.plan(uid), defaultPlan, (p) => {
     // le schede delle altre fasi restano, quelle della fase attuale vengono sostituite
     const keep = (p.workouts || []).filter((w) => w.phase && w.phase !== b.phase);
-    const next = normPlan({ ...p, workouts: [...keep, ...workouts], body: { ...p.body, proteinTarget: p.body?.proteinTarget || gen.proteinTarget || null, phaseNote: gen.note || "" } }, p);
+    const next = normPlan({ ...p, workouts: [...keep, ...workouts], body: { ...p.body, building: false, proteinTarget: p.body?.proteinTarget || gen.proteinTarget || null, phaseNote: gen.note || "" } }, p);
     next.status = p.status;
     return next;
   });
@@ -272,7 +326,7 @@ export function newCourse({ title, goal, examDate, kind = "upload", url = "" }) 
 
 export function coursesForContext(courses) {
   return courses
-    .filter((c) => c.status === "ready")
-    .map((c) => (c.kind === "link" ? `- ${c.title} (corso esterno)` : `- ${c.title}: ${c.units.filter((u) => (u.best ?? 0) >= 0.6).length}/${c.units.length} unità superate${c.examDate ? `, esame il ${c.examDate}` : ""}`))
+    .filter((c) => c.status !== "error")
+    .map((c) => (c.kind === "link" ? `- [${c.id}] ${c.title} (corso collegato)` : `- [${c.id}] ${c.title}: ${c.units.filter((u) => (u.best ?? 0) >= 0.6).length}/${c.units.length} unità superate${c.examDate ? `, esame il ${c.examDate}` : ""}`))
     .join("\n");
 }
