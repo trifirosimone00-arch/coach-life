@@ -31,26 +31,31 @@ export default async (req) => {
   if (!text) return fail("Testo vuoto");
   const it = !b.lang || String(b.lang).startsWith("it");
   const prompt = it ? `Leggi in italiano, con voce calda ma decisa da allenatore personale, ritmo naturale: ${text}` : `Read clearly and slowly, with a friendly natural voice, for a language learner: ${text}`;
-  try {
-    const ai = googleClient();
-    const res = await ai.models.generateContent({
-      model: env("TTS_MODEL", "gemini-2.5-flash-preview-tts"),
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: env("TTS_VOICE", it ? "Orus" : "Kore") } } },
-      },
-    });
-    const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    if (!part) throw new Error("Nessun audio");
-    const pcm = Buffer.from(part.inlineData.data, "base64");
-    const m = String(part.inlineData.mimeType || "").match(/rate=(\d+)/);
-    const out = wav(pcm, m ? Number(m[1]) : 24000);
-    return new Response(out, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
-  } catch (e) {
-    console.error("tts error", e?.status, e?.message);
-    return fail("Voce non disponibile", 502);
+  const ai = googleClient();
+  const voiceName = env("TTS_VOICE", it ? "Orus" : "Kore");
+  const models = [...new Set([process.env.TTS_MODEL, "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"].filter(Boolean))];
+  for (const model of models) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          responseModalities: ["AUDIO"],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+        },
+      });
+      const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (!part) throw new Error("Nessun audio");
+      const pcm = Buffer.from(part.inlineData.data, "base64");
+      const m = String(part.inlineData.mimeType || "").match(/rate=(\d+)/);
+      const out = wav(pcm, m ? Number(m[1]) : 24000);
+      return new Response(out, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
+    } catch (e) {
+      console.error("tts error", model, e?.status, String(e?.message || "").slice(0, 200));
+      if (e?.status && e.status !== 404 && e.status !== 400) break;
+    }
   }
+  return fail("Voce non disponibile", 502);
 };
 
 export const config = { path: "/api/tts", method: ["POST"] };

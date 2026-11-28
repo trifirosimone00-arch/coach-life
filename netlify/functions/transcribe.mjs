@@ -33,19 +33,22 @@ export default async (req) => {
     ? `Trascrivi esattamente questo messaggio vocale. È uno studente italiano che parla in lingua straniera (codice ${lang}) per esercitarsi: scrivi le parole così come le dice, senza correggere gli errori. Restituisci SOLO il testo trascritto. Se non si sente niente, restituisci una stringa vuota.`
     : PROMPT;
   const ai = googleClient();
-  let lastErr;
-  for (const mimeType of mimeCandidates(req.headers.get("content-type"))) {
-    try {
-      const res = await ai.models.generateContent({
-        model: env("TRANSCRIBE_MODEL", "gemini-2.5-flash"),
-        contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: prompt }] }],
-        config: { temperature: 0 },
-      });
-      const text = (res.text || "").trim().replace(/^["“]|["”]$/g, "");
-      return json({ text });
-    } catch (e) {
-      lastErr = e;
-      console.error("transcribe error", mimeType, e?.status, e?.message);
+  // Google ritira i modelli vecchi per gli account nuovi: provo il più recente e poi le alternative
+  const models = [...new Set([process.env.TRANSCRIBE_MODEL, "gemini-3.8-flash", "gemini-3.1-flash", "gemini-2.5-flash"].filter(Boolean))];
+  for (const model of models) {
+    for (const mimeType of mimeCandidates(req.headers.get("content-type"))) {
+      try {
+        const res = await ai.models.generateContent({
+          model,
+          contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: prompt }] }],
+          config: { temperature: 0, ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+        });
+        const text = (res.text || "").trim().replace(/^["“]|["”]$/g, "");
+        return json({ text });
+      } catch (e) {
+        console.error("transcribe error", model, mimeType, e?.status, String(e?.message || "").slice(0, 200));
+        if (e?.status === 404) break; // modello non disponibile: passo al prossimo
+      }
     }
   }
   return fail("Non sono riuscito a capire l'audio, riprova o scrivi.", 500);
