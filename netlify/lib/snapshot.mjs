@@ -5,6 +5,7 @@ import {
   loadAll, itemsForDate, getDay, logsSince, summarizeLogs, smokingLimit, smokingSavings, levelOf,
 } from "./plan.mjs";
 import { publicKey } from "./push.mjs";
+import { canSeePrivate, PRIVATE_COURSES } from "./private.mjs";
 
 export async function snapshot(uid, date) {
   const { profile, plan, game } = await loadAll(uid);
@@ -70,6 +71,7 @@ export async function snapshot(uid, date) {
     reports: reports.slice(0, 20),
     learn,
     courses,
+    privateCourses: canSeePrivate(profile.email) ? PRIVATE_COURSES : [],
     job,
     pushDevices: push.length,
     vapidKey: publicKey(),

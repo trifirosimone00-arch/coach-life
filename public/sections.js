@@ -131,6 +131,7 @@ function studyView() {
       const n = data.path ? data.path.lessons.filter((x) => data.lessons?.[x.n]?.done).length : 0;
       return tile({ act: "openLanguage", attrs: `data-code="${l.code}"`, icon: "lang", title: esc(l.name), val: data.path ? `${n}<small>/${data.path.lessons.length}</small>` : esc(l.level), bar: data.path ? (n / data.path.lessons.length) * 100 : null, sub: data.path ? "lezioni fatte" : "livello" });
     }),
+    ...(modOn("studio") ? d.privateCourses || [] : []).map((c) => tile({ act: "openPrivate", attrs: `data-id="${c.id}"`, icon: "book", title: esc(c.title), sub: esc(c.sub || "corso personale") })),
     ...courses.map(courseTile),
     ...exams.map((e) => tile({ act: "editSection", attrs: 'data-section="study"', icon: "agenda", title: esc(e.name), val: `${daysBetween(d.today, e.date)}<small> gg</small>`, sub: itDate(e.date, false) })),
   ];

@@ -209,6 +209,9 @@ Object.assign(ACTIONS, {
     openSheet("language", { code: el.dataset.code });
     autoLoadWord();
   },
+  openPrivate(el) {
+    location.href = "/corso/" + encodeURIComponent(el.dataset.id) + "?t=" + encodeURIComponent(S.token);
+  },
   openLink(el) {
     window.open(el.dataset.url, "_blank", "noopener");
   },

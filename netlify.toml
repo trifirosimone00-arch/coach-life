@@ -4,6 +4,7 @@
   command = "echo 'Coach Life: nessuna build necessaria'"
 
 [functions]
+  included_files = ["netlify/private/**"]
   node_bundler = "esbuild"
 
 [[headers]]

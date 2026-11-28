@@ -2,3 +2,4 @@ node_modules/
 .netlify/
 .env
 dev/.data/
+netlify/private/*.html
