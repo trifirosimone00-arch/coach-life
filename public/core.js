@@ -172,6 +172,10 @@ const P = {
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   coach: '<path d="M5 17.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9l-4 3.5v-2Z"/>',
 };
+// La mascotte del coach (testa), usata al posto dell'icona.
+function coachImg(cls = "") {
+  return `<img class="coach-img ${cls}" src="/mascot/coach-head.webp" alt="" aria-hidden="true" draggable="false">`;
+}
 function ic(name, extra = "") {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${P[name] || ""}</svg>`;
 }
@@ -527,6 +531,7 @@ async function sendChat(text, opts = {}) {
   S.chatBusy = true;
   const useStrip = !S.sheet && S.data?.profile?.onboarded;
   if (useStrip) showStrip(text ? `“${text}”` : "", true);
+  $(".fab")?.classList.add("thinking");
   renderChatAreas();
   try {
     const r = await api("/api/chat", {
@@ -562,7 +567,7 @@ function showStrip(text, busy) {
     el.id = "coach-strip";
     document.body.appendChild(el);
   }
-  el.innerHTML = `<p class="cs-who">${ic("coach")}${busy ? "Il coach sta pensando…" : "Coach · tocca per la chat"}</p>${text ? `<div class="cs-text">${busy ? esc(text) : md(text)}</div>` : ""}<button class="cs-x" data-act="hideStrip" aria-label="Chiudi">${ic("x")}</button>`;
+  el.innerHTML = `<p class="cs-who">${coachImg()}${busy ? "Il coach sta pensando…" : "Coach · tocca per la chat"}</p>${text ? `<div class="cs-text">${busy ? esc(text) : md(text)}</div>` : ""}<button class="cs-x" data-act="hideStrip" aria-label="Chiudi">${ic("x")}</button>`;
   el.dataset.act = "openStripChat";
   clearTimeout(stripT);
   if (!busy) stripT = setTimeout(hideStrip, 15000);
@@ -589,7 +594,7 @@ function threadHtml(limit = 40, filter) {
   const local = S.chatLocal.map(msgHtml).join("");
   const typing = S.chatBusy ? '<div class="msg coach typing"><span>●</span><span>●</span><span>●</span></div>' : "";
   if (!msgs.length && !local && !typing)
-    return `<div class="thread"><div class="msg coach">Scrivimi o tieni premuto il microfono e parlami: cosa devi fare, cosa hai fatto, cosa ti blocca. Ci penso io.</div></div>`;
+    return `<div class="thread"><img class="coach-full" src="/mascot/coach-full.webp" alt="Il tuo coach"><div class="msg coach">Scrivimi o tieni premuto il microfono e parlami: cosa devi fare, cosa hai fatto, cosa ti blocca. Ci penso io.</div></div>`;
   return `<div class="thread">${hidden ? `<button class="link small" data-act="moreChat" style="align-self:center">Messaggi precedenti</button>` : ""}${msgs.map(msgHtml).join("")}${local}${typing}</div>`;
 }
 

@@ -28,7 +28,7 @@ const SHEETS = {
   chat: {
     tall: true,
     render() {
-      return `<div class="sheet-head chat-head"><div class="row" style="gap:10px"><span class="cp-dot">${ic("coach")}</span><div><h2>Coach</h2><p class="tiny muted">Scrivi o tieni premuto il microfono</p></div></div>
+      return `<div class="sheet-head chat-head"><div class="row" style="gap:10px"><span class="cp-dot mascot"><img class="coach-img" src="/mascot/coach-fab.webp" alt="" draggable="false"></span><div><h2>Coach</h2><p class="tiny muted">Scrivi o tieni premuto il microfono</p></div></div>
         <button class="close-big" data-act="closeSheet" aria-label="Chiudi la chat">${ic("down")}</button></div>
         <div class="chat-chips"><button class="chip" data-act="chatQuick" data-k="log">${ic("plus")}Registra</button><button class="chip" data-act="chatQuick" data-k="task">${ic("agenda")}Impegno</button><button class="chip" data-act="chatQuick" data-k="dayoff">${ic("moon")}${S.data?.dayOff ? "Riprendo" : "Giornata no"}</button>${S.data?.plan?.smoking?.active && modOn("fumo") ? `<button class="chip" data-act="chatQuick" data-k="craving">${ic("flame")}Voglia</button>` : ""}</div>
         <div class="chat-scroll" data-thread="300" data-scroll="self">${threadHtml(300)}</div>${composerHtml({ id: "sheet", noTabs: true })}`;

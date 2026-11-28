@@ -392,7 +392,7 @@ function homeView() {
   const props = d.pending
     .map((p) =>
       p.kind === "today"
-        ? `<div class="coach-card"><p class="cc-who">${ic("coach")}Coach</p><p>${esc(p.summary)}</p><div class="row" style="margin-top:10px"><button class="btn small primary grow" data-act="proposal" data-id="${p.id}" data-accept="1">Sì</button><button class="btn small grow" data-act="changeProposal" data-id="${p.id}">Cambia</button></div></div>`
+        ? `<div class="coach-card"><p class="cc-who">${coachImg()}Coach</p><p>${esc(p.summary)}</p><div class="row" style="margin-top:10px"><button class="btn small primary grow" data-act="proposal" data-id="${p.id}" data-accept="1">Sì</button><button class="btn small grow" data-act="changeProposal" data-id="${p.id}">Cambia</button></div></div>`
         : `<div class="proposal"><p class="small" style="color:var(--now);font-weight:600">Proposta del coach</p><p style="margin-top:4px">${esc(p.summary)}</p><div class="row" style="margin-top:10px"><button class="btn small primary" data-act="proposal" data-id="${p.id}" data-accept="1">Approva</button><button class="btn small ghost" data-act="proposal" data-id="${p.id}">No grazie</button></div></div>`
     )
     .join("");
@@ -412,7 +412,7 @@ function homeView() {
 }
 
 function fabHtml() {
-  return `<button class="fab" aria-label="Coach: tocca per scrivere, tieni premuto per parlare">${ic("coach")}<span class="fab-mic">${ic("mic")}</span></button>`;
+  return `<button class="fab${S.chatBusy ? " thinking" : ""}" aria-label="Coach: tocca per scrivere, tieni premuto per parlare"><img class="fab-body" src="/mascot/coach-fab.webp" alt="" draggable="false"><span class="fab-mic">${ic("mic")}</span></button>`;
 }
 
 // ---------- Agenda ----------
