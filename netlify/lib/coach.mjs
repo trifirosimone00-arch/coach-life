@@ -1,5 +1,5 @@
 // Il cervello di Coach Life: contesto, strumenti e conversazione con Claude.
-import Anthropic from "@anthropic-ai/sdk";
+import { llmClient, modelChat, modelSmart } from "./llm.mjs";
 import { getJSON, setJSON, update, K } from "./db.mjs";
 import { env } from "./http.mjs";
 import { nowParts, addDays, itDate, toMin, daysBetween, weekStart } from "./time.mjs";
@@ -13,12 +13,12 @@ import {
 import { missionsForContext, coursesForContext, createMissionPlaceholder, fillMission, replanMission } from "./grow.mjs";
 import { startJob } from "./jobs.mjs";
 
-export const MODEL_CHAT = () => env("COACH_MODEL", "claude-haiku-5-5");
-export const MODEL_SMART = () => env("COACH_MODEL_SMART", "claude-sonnet-5-5");
+export const MODEL_CHAT = () => modelChat();
+export const MODEL_SMART = () => modelSmart();
 
-// Client nuovo a ogni chiamata: le credenziali del gateway possono cambiare tra un'invocazione e l'altra.
+// Client nuovo a ogni chiamata (Gemini o Claude, vedi llm.mjs).
 export function anthropic() {
-  return new Anthropic({ maxRetries: 2 });
+  return llmClient();
 }
 
 const TONES = {

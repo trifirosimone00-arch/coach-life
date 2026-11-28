@@ -1,5 +1,5 @@
 // Trasforma un messaggio vocale in testo con Gemini (tramite Netlify AI Gateway).
-import { GoogleGenAI } from "@google/genai";
+import { googleClient } from "../lib/llm.mjs";
 import { userFrom } from "../lib/auth.mjs";
 import { json, fail, env } from "../lib/http.mjs";
 
@@ -32,7 +32,7 @@ export default async (req) => {
   const prompt = lang && lang !== "it"
     ? `Trascrivi esattamente questo messaggio vocale. È uno studente italiano che parla in lingua straniera (codice ${lang}) per esercitarsi: scrivi le parole così come le dice, senza correggere gli errori. Restituisci SOLO il testo trascritto. Se non si sente niente, restituisci una stringa vuota.`
     : PROMPT;
-  const ai = new GoogleGenAI({});
+  const ai = googleClient();
   let lastErr;
   for (const mimeType of mimeCandidates(req.headers.get("content-type"))) {
     try {

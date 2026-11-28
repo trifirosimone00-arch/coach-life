@@ -38,6 +38,9 @@ Il coach personale che ti organizza la giornata, ti scrive all'orario giusto, ti
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Chiavi per le notifiche push (già impostate) |
 | `VAPID_SUBJECT` | Contatto per le notifiche (già impostato) |
 | `WORKER_SECRET` | Protegge la funzione in background (già impostato) |
+| `COACH_GEMINI_KEY` | Chiave di Google AI Studio (progetto "Coach Life"). Se c'è, il coach usa Gemini, anche per voce e trascrizione |
+| `AI_PROVIDER` | Facoltativa: `gemini` o `claude` per forzare l'intelligenza del coach |
+| `GEMINI_MODEL`, `GEMINI_MODEL_SMART` | Facoltative: modelli Gemini (default `gemini-3.8-flash`) |
 | `ANTHROPIC_API_KEY` | Facoltativa: la tua chiave Anthropic. Se la metti, il coach usa quella invece dei crediti Netlify |
 | `COACH_MODEL`, `COACH_MODEL_SMART` | Facoltative: modelli per chat (default `claude-haiku-5-5`) e per piano/report (default `claude-sonnet-5-5`) |
 

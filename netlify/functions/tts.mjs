@@ -1,5 +1,5 @@
 // Voce naturale del coach: testo → audio WAV con Gemini (tramite Netlify AI Gateway).
-import { GoogleGenAI } from "@google/genai";
+import { googleClient } from "../lib/llm.mjs";
 import { userFrom } from "../lib/auth.mjs";
 import { fail, body, env } from "../lib/http.mjs";
 
@@ -32,7 +32,7 @@ export default async (req) => {
   const it = !b.lang || String(b.lang).startsWith("it");
   const prompt = it ? `Leggi in italiano, con voce calda ma decisa da allenatore personale, ritmo naturale: ${text}` : `Read clearly and slowly, with a friendly natural voice, for a language learner: ${text}`;
   try {
-    const ai = new GoogleGenAI({});
+    const ai = googleClient();
     const res = await ai.models.generateContent({
       model: env("TTS_MODEL", "gemini-2.5-flash-preview-tts"),
       contents: [{ role: "user", parts: [{ text: prompt }] }],
