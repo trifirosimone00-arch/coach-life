@@ -19,7 +19,7 @@ export default async (req) => {
     if (b.action === "token") {
       const key = env("COACH_GEMINI_KEY") || env("GEMINI_API_KEY");
       if (!key) return fail("Chiave Gemini mancante", 500);
-      const ai = new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1alpha" } });
+      const ai = new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1alpha", baseUrl: "https://generativelanguage.googleapis.com" } });
       const now = Date.now();
       const token = await ai.authTokens.create({
         config: {
