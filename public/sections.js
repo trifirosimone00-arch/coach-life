@@ -125,15 +125,24 @@ function studyView() {
   const exams = (d.plan.study?.exams || []).filter((e) => e.date && daysBetween(d.today, e.date) >= 0);
   const s = d.stats14;
   const labels = s.days.map((x) => DOW_SHORT[dowOf(x)][0].toUpperCase());
+  // Spagnolo: se c'è il tuo corso "Español en 30 días", resta solo quella casella (lingua ed esame finiscono lì dentro)
+  const priv = modOn("studio") ? d.privateCourses || [] : [];
+  const isEs = (txt) => /spagn|españ|espan|spanish/i.test(String(txt || ""));
+  const hasEs = priv.some((c) => c.id === "spagnolo");
+  const esExam = hasEs ? exams.find((e) => isEs(e.name)) : null;
   const tiles = [
-    ...langs.map((l) => {
+    ...langs.filter((l) => !(hasEs && (l.code === "es" || isEs(l.name)))).map((l) => {
       const data = d.learn?.[l.code] || {};
       const n = data.path ? data.path.lessons.filter((x) => data.lessons?.[x.n]?.done).length : 0;
       return tile({ act: "openLanguage", attrs: `data-code="${l.code}"`, icon: "lang", title: esc(l.name), val: data.path ? `${n}<small>/${data.path.lessons.length}</small>` : esc(l.level), bar: data.path ? (n / data.path.lessons.length) * 100 : null, sub: data.path ? "lezioni fatte" : "livello" });
     }),
-    ...(modOn("studio") ? d.privateCourses || [] : []).map((c) => tile({ act: "openPrivate", attrs: `data-id="${c.id}"`, icon: "book", title: esc(c.title), sub: esc(c.sub || "corso personale") })),
-    ...courses.map(courseTile),
-    ...exams.map((e) => tile({ act: "editSection", attrs: 'data-section="study"', icon: "agenda", title: esc(e.name), val: `${daysBetween(d.today, e.date)}<small> gg</small>`, sub: itDate(e.date, false) })),
+    ...priv.map((c) =>
+      c.id === "spagnolo" && esExam
+        ? tile({ act: "openPrivate", attrs: `data-id="${c.id}"`, icon: "book", title: esc(c.title), val: `${daysBetween(d.today, esExam.date)}<small> gg</small>`, sub: `all'esame · ${itDate(esExam.date, false)}` })
+        : tile({ act: "openPrivate", attrs: `data-id="${c.id}"`, icon: "book", title: esc(c.title), sub: esc(c.sub || "corso personale") })
+    ),
+    ...courses.filter((c) => !(hasEs && isEs(c.title))).map(courseTile),
+    ...exams.filter((e) => !(hasEs && isEs(e.name))).map((e) => tile({ act: "editSection", attrs: 'data-section="study"', icon: "agenda", title: esc(e.name), val: `${daysBetween(d.today, e.date)}<small> gg</small>`, sub: itDate(e.date, false) })),
   ];
   if (modOn("studio")) tiles.push(addTile("openCourseForm", "Aggiungi corso"));
   if (modOn("lingue") && !langs.length) tiles.push(addTile("editSection", "Aggiungi lingua", 'data-section="languages"'));

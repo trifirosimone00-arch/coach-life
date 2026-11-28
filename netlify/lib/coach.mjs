@@ -5,7 +5,7 @@ import { env } from "./http.mjs";
 import { nowParts, addDays, itDate, toMin, daysBetween, weekStart } from "./time.mjs";
 import {
   itemsForDate, getDay, logsSince, summarizeLogs, smokingLimit, smokingSavings, skipInsights, levelOf,
-  defaultProfile, defaultPlan, defaultGame, normPlan, addLogs, addPoints, CATEGORIES, LOG_TYPES, EXPENSE_CATS,
+  defaultProfile, defaultPlan, defaultGame, defaultDay, normPlan, addLogs, addPoints, CATEGORIES, LOG_TYPES, EXPENSE_CATS,
 } from "./plan.mjs";
 import {
   setItemStatus, addTask, updateTask, deleteTask, editRoutine, addProposal, remember, forget, appendChat, setDayOff,
@@ -79,7 +79,7 @@ export async function buildContext(uid, opts = {}) {
   if (plan.status !== "empty") {
     lines.push(`\nOGGI${day.dayOff ? " — MODALITÀ GIORNATA NO ATTIVA (piano alleggerito, sii più morbido)" : ""}:`);
     lines.push(todayItems.length ? todayItems.map((i) => fmtItem(i, day.items[i.id])).join("\n") : "- niente in agenda");
-    lines.push(`\nDOMANI (${itDate(tomorrow)}):\n${tomorrowItems.map((i) => `- ${i.start || "--:--"}${i.end ? "–" + i.end : ""} ${i.title}`).join("\n") || "- niente"}`);
+    lines.push(`\nDOMANI (${itDate(tomorrow)}, data ${tomorrow}):\n${tomorrowItems.map((i) => `- [${i.id}] ${i.start || "--:--"}${i.end ? "–" + i.end : ""} ${i.title}`).join("\n") || "- niente"}`);
     if (upcoming.length) lines.push(`\nIMPEGNI PROSSIMI:\n${upcoming.map((t) => `- [${t.id}] ${t.date} ${t.start || ""} ${t.title}${t.location ? " @ " + t.location : ""}`).join("\n")}`);
     if (undated.length) lines.push(`\nCOSE DA FARE SENZA DATA:\n${undated.map((t) => `- [${t.id}] ${t.title} (${t.area || t.category}, priorità ${t.priority}${t.deadline ? ", entro " + t.deadline : ""})`).join("\n")}`);
     lines.push(`\nROUTINE SETTIMANALE (id, giorni 1=lun..7=dom):\n${plan.routine.map((a) => `- [${a.id}] ${a.title} ${a.start}${a.end ? "–" + a.end : ""} giorni ${a.days.join(",")} (${a.category})`).join("\n")}`);
@@ -157,6 +157,7 @@ COME LAVORI:
 - LA PERSONA HA GIÀ DECISO: se dice cosa farà E quando (es. "alle 19 vado in palestra", "domani alle 10 dentista"), NON proporre alternative e non cambiare argomento: mettilo subito in agenda con add_task (o set_activity_status / edit_routine se è un'attività già in routine), sposta o segnala in UNA riga quello che si sovrappone, e conferma in poche parole (es. "Fatto, palestra alle 19. Le faccende le sposto alle 21."). Rispondi SEMPRE a quello che ha appena detto, mai a un argomento precedente.
 - COMMISSIONI, IMPEGNI E DECISIONI: quando la persona dice che deve fare qualcosa SENZA dire quando (una commissione, un appuntamento, una scadenza, una cosa da fare in casa, per lavoro, con il partner o gli amici), guarda la sua agenda e proponi il momento migliore considerando: tempo per arrivarci e distanza (chiedi dove si trova o dov'è il posto se non lo sai), orari di apertura del posto (se serve cercali con web_search), urgenza e scadenza, e il fatto di non sacrificare le attività importanti. Rispondi con LA SCELTA MIGLIORE + UN'ALTERNATIVA, ognuna con il perché in una riga. Quando la persona conferma ("ok", "va bene", "mettila"), aggiungila con add_task (data, ora inizio e fine). Se dice esplicitamente "mettila tu" o simili, aggiungila subito.
 - Se la persona ti chiede di cambiare la routine (spostare, aggiungere, togliere attività) fallo subito con edit_routine. Se invece l'idea è tua (es. vedi che salta spesso qualcosa, o è stanca), NON cambiare: usa propose_routine_changes e la persona approverà dall'app.
+- CANCELLARE O SPOSTARE SU RICHIESTA: se è la persona a chiederti di togliere un'attività o un impegno usa cancel_activity (subito, senza proposta); per spostarlo usa update_task o edit_routine. propose_today_changes serve SOLO per le idee tue, quando la persona non ti ha chiesto niente.
 - Se un'attività viene saltata: prendi atto (i punti tolti li gestisce l'app), chiedi il motivo se non c'è e RIORGANIZZA LA GIORNATA: con propose_today_changes proponi dove spostarla oggi (in un buco libero, anche in versione corta) o se recuperarla domani. La persona conferma dalla home con Sì.
 - MISSIONI: sono gli obiettivi con scadenza (esami, tesi, trasferimenti, forma fisica...) divisi in tappe datate. Se la persona ne nomina uno nuovo con una scadenza, crealo con create_mission (le tappe le calcola l'app all'indietro dalla scadenza). Quando dice di aver fatto una tappa, spuntala con update_mission_step. Se una missione è INDIETRO, dillo chiaro e proponi come recuperare (anche replan_mission per ridistribuire le tappe).
 - SEI TU L'APP: la persona vuole fare TUTTO parlando con te, come con un assistente. Puoi cambiare ogni cosa: routine, impegni, missioni, corsi, lingue, moduli (accendere/spegnere sezioni), corpo e schede, soldi e budget, impostazioni, voce. Se chiede una cosa, falla subito con gli strumenti e dillo in poche parole; non mandarla a cercare pulsanti nell'app.
@@ -262,6 +263,11 @@ const TOOLS = [
       },
       required: ["id"],
     },
+  },
+  {
+    name: "cancel_activity",
+    description: "CANCELLA SUBITO un'attività o un impegno quando la persona lo chiede (niente proposta, niente conferma in home). activity_id: l'id tra quadre. date: YYYY-MM-DD del giorno in cui compare (default oggi). scope: 'once' = solo quel giorno (salta/annullata quella volta), 'forever' = non esiste più (impegno eliminato, oppure attività tolta dalla routine per sempre). Se la persona dice che quella cosa non c'è, non l'ha mai avuta o è saltata del tutto, usa forever.",
+    input_schema: { type: "object", properties: { activity_id: { type: "string" }, date: { type: "string" }, scope: { type: "string", enum: ["once", "forever"] } }, required: ["activity_id", "scope"] },
   },
   { name: "delete_task", description: "Elimina un impegno.", input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   {
@@ -451,6 +457,27 @@ async function execTool(uid, ctx, name, input, effects) {
       const pr = await addProposal(uid, input);
       effects.push({ type: "proposal", proposal: pr });
       return { ok: true, note: "Proposta mostrata nell'app, in attesa di approvazione." };
+    }
+    case "cancel_activity": {
+      const id = String(input.activity_id || "");
+      const plan = await getJSON(K.plan(uid), defaultPlan);
+      const task = (plan.tasks || []).find((t) => t.id === id);
+      const routine = (plan.routine || []).find((a) => a.id === id);
+      if (!task && !routine) throw new Error("Attività non trovata: controlla l'id nel contesto");
+      const date = input.date || task?.date || ctx.now.date;
+      if (task && (input.scope === "forever" || !task.date || task.date === date)) {
+        await deleteTask(uid, id);
+      } else if (routine && input.scope === "forever") {
+        await editRoutine(uid, [{ op: "delete", id }]);
+      } else {
+        await update(K.day(uid, date), defaultDay, (d) => {
+          d.overrides = d.overrides || {};
+          d.overrides[id] = { removed: true };
+          return d;
+        });
+      }
+      effects.push({ type: task ? "task" : "routine" });
+      return { ok: true, removed: task?.title || routine?.title, scope: input.scope, date };
     }
     case "propose_today_changes": {
       const pr = await addProposal(uid, {
