@@ -62,11 +62,9 @@ const Call = {
     if (!el) {
       el = document.createElement("div");
       el.id = "call";
-      el.innerHTML = `<div class="call-top"><span class="tiny muted">Chiamata con il coach</span><span class="call-time tiny muted">0:00</span></div>
-        <div class="call-mascot"><img src="/mascot/coach-full.webp" alt="" draggable="false"></div>
-        <p class="call-status"></p>
-        <div class="call-log"></div>
-        <div class="call-btns"><button class="call-btn" data-call="mute" aria-label="Microfono">${ic("mic")}<span>Muto</span></button><button class="call-btn end" data-call="end" aria-label="Chiudi la chiamata">${ic("x")}<span>Chiudi</span></button></div>`;
+      el.innerHTML = `<div class="call-face"><img src="/mascot/coach-head.webp" alt="" draggable="false"></div>
+        <div class="call-mid"><div class="call-row"><span class="call-status"></span><span class="call-time">0:00</span></div><div class="call-log"></div></div>
+        <button class="call-btn" data-call="mute" aria-label="Microfono">${ic("mic")}</button><button class="call-btn end" data-call="end" aria-label="Chiudi la chiamata">${ic("x")}</button>`;
       document.body.appendChild(el);
       el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-call]");
@@ -75,7 +73,6 @@ const Call = {
         if (b.dataset.call === "mute") {
           this.muted = !this.muted;
           b.classList.toggle("off", this.muted);
-          b.querySelector("span").textContent = this.muted ? "Riattiva" : "Muto";
           this.ui(this.muted ? "Microfono spento" : "Ti ascolto…");
         }
       });
@@ -85,18 +82,16 @@ const Call = {
   },
   showLine() {
     const el = this.ui();
-    const lines = [...this.turns.slice(-3)];
-    if (this.curUser) lines.push({ role: "user", text: this.curUser });
-    if (this.curCoach) lines.push({ role: "coach", text: this.curCoach });
-    el.querySelector(".call-log").innerHTML = lines
-      .slice(-3)
-      .map((t) => `<p class="${t.role === "user" ? "me" : "coach"}">${esc(t.text)}</p>`)
-      .join("");
+    let last = null;
+    if (this.curCoach) last = { role: "coach", text: this.curCoach };
+    else if (this.curUser) last = { role: "user", text: this.curUser };
+    else last = this.turns[this.turns.length - 1];
+    el.querySelector(".call-log").innerHTML = last ? `<span class="${last.role === "user" ? "me" : "coach"}">${last.role === "user" ? "Tu: " : ""}${esc(last.text.slice(-140))}</span>` : "";
   },
   speaking(on) {
     const el = this.ui();
     el.classList.toggle("talking", on);
-    if (!this.muted) this.ui(on ? "Il coach sta parlando… puoi interromperlo" : "Ti ascolto…");
+    if (!this.muted) this.ui(on ? "Parla il coach · puoi interromperlo" : "Ti ascolto…");
   },
 
   async start() {
