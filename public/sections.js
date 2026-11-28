@@ -613,7 +613,8 @@ Object.assign(SHEETS, {
       return `${head("Account", esc(d.profile.email))}<div class="card" style="padding:2px 14px">
         ${listRow("enablePush", "Notifiche", d.pushDevices ? `attive su ${d.pushDevices} ${d.pushDevices === 1 ? "dispositivo" : "dispositivi"}` : "non attive")}
         ${d.pushDevices ? listRow("testPush", "Manda una notifica di prova", "") : ""}
-      </div><button class="btn danger block" style="margin-top:14px" data-act="logout">Esci</button>`;
+      </div><button class="btn danger block" style="margin-top:14px" data-act="logout">Esci</button>
+      <div class="card" style="margin-top:18px"><h3>Ricomincia da capo</h3><p class="small muted" style="margin-top:6px">Cancella tutto: routine, missioni, corsi, memoria del coach, chat, statistiche e punti. Restano solo email, password e notifiche. Poi riparti dalle domande iniziali, come la prima volta.</p><button class="btn danger block" style="margin-top:12px" data-act="resetAccount">Ricomincia da capo</button></div>`;
     },
   },
 });

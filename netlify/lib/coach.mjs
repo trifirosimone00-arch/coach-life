@@ -707,6 +707,9 @@ const PLAN_TOOL = {
       languages: { type: "array", items: { type: "object" }, description: "[{code (en, es...), name, level (A1..C2), goal, focus:[...]}]" },
       challenges: { type: "array", items: { type: "object" }, description: "2 sfide per questa settimana: [{title, target, points}]" },
       tasks: { type: "array", items: { type: "object" }, description: "Impegni singoli già noti: [{title, date, start, end, category, area, location, notes, priority, deadline}]" },
+      missions: { type: "array", items: { type: "object" }, description: "Missioni = obiettivi con una SCADENZA (esami, tesi, trasferimenti, forma fisica...): [{title, kind (esame|tesi|lingua|corpo|lavoro|soldi|altro), deadline YYYY-MM-DD, details, why, steps:[{title, due YYYY-MM-DD}]}]. Le tappe vanno divise all'indietro dalla scadenza fino a oggi: concrete e verificabili, giornaliere se mancano meno di 45 giorni, settimanali se di più, massimo 30, gli ultimi giorni per il ripasso." },
+      body: { type: "object", description: "Se la persona vuole allenarsi: {goal (massa|dimagrire|forma|fiato|salute), phase (limitata se ha un infortunio, recupero, completa), limitation, limitationUntil, height, weightStart, weightGoal, daysPerWeek, focus, background, proteinTarget}. Se ha un infortunio le schede (workouts) devono rispettarlo e avere phase uguale." },
+      modules: { type: "object", description: "Sezioni dell'app da accendere secondo la persona: {missioni, studio, lingue, corpo, soldi, fumo, acqua} con true/false." },
     },
     required: ["summary", "message", "routine"],
   },
@@ -788,9 +791,13 @@ export async function applyGeneratedPlan(uid, saved, today) {
       languages: saved.languages || [],
       challenges: (saved.challenges || []).map((c) => ({ ...c, week: ws })),
       tasks: [...(cur.tasks || []), ...(saved.tasks || [])],
+      missions: (saved.missions || []).map((m) => ({ ...m, start: today, steps: (m.steps || []).map((x) => ({ ...x, due: x.due && x.due < today ? today : x.due })) })),
+      body: saved.body || cur.body || null,
+      modules: { ...(cur.modules || {}), ...(saved.modules || {}), fumo: !!saved.smoking?.active || !!saved.modules?.fumo, acqua: !!saved.water?.enabled || !!saved.modules?.acqua },
     },
     cur
   );
+  if (plan.body) plan.workouts = plan.workouts.map((w) => ({ ...w, phase: w.phase || plan.body.phase }));
   plan.status = "draft";
   await setJSON(K.plan(uid), plan);
   await update(K.profile(uid), defaultProfile, (p) => {

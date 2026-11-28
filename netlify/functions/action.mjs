@@ -1,10 +1,10 @@
 // Tutte le azioni dei pulsanti dell'app (senza intelligenza artificiale).
 import { userFrom } from "../lib/auth.mjs";
-import { getJSON, setJSON, update, K } from "../lib/db.mjs";
+import { getJSON, setJSON, update, del, listKeys, K } from "../lib/db.mjs";
 import { json, fail, body, siteUrl } from "../lib/http.mjs";
 import { nowParts } from "../lib/time.mjs";
 import {
-  defaultProfile, defaultPlan, defaultDay, addLogs, deleteLog, normPlan, addBadge, addPoints, itemsForDate,
+  defaultProfile, defaultPlan, defaultDay, defaultGame, addLogs, deleteLog, normPlan, addBadge, addPoints, itemsForDate,
 } from "../lib/plan.mjs";
 import {
   setItemStatus, addTask, updateTask, deleteTask, editRoutine, resolveProposal, forget, setDayOff, appendChat,
@@ -76,6 +76,20 @@ async function handle(uid, b, req) {
         return p;
       });
       break;
+    case "account.reset": {
+      // Ricomincia da capo: resta solo l'accesso (email e password) e le notifiche del telefono
+      if (b.confirm !== "RICOMINCIA") throw new Error("Conferma mancante");
+      const keep = new Set([K.account(uid), K.push(uid)]);
+      for (const key of await listKeys(`users/${uid}/`)) if (!keep.has(key)) await del(key);
+      const fresh = defaultProfile();
+      fresh.name = profile.name;
+      fresh.email = profile.email;
+      fresh.tz = profile.tz || fresh.tz;
+      await setJSON(K.profile(uid), fresh);
+      await setJSON(K.plan(uid), defaultPlan());
+      await setJSON(K.game(uid), defaultGame());
+      break;
+    }
     case "proposal":
       extra.result = await resolveProposal(uid, b.id, !!b.accept);
       break;

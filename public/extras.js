@@ -171,6 +171,23 @@ Object.assign(ACTIONS, {
   },
 
   noop() {},
+  async resetAccount() {
+    if (!confirmLight("Sicuro? Cancello tutto (routine, missioni, corsi, memoria del coach, chat, statistiche) e ricominci dalle domande iniziali. Non si può annullare.")) return;
+    try {
+      await act("account.reset", { confirm: "RICOMINCIA" });
+      S.obAnswers = { nome: S.data?.profile?.name || "" };
+      S.obIndex = 0;
+      store.set("cl_ob_answers", S.obAnswers);
+      store.set("cl_ob_index", 0);
+      closeSheet();
+      S.tab = "oggi";
+      window.scrollTo(0, 0);
+      render();
+      toast("Si riparte da zero");
+    } catch (e) {
+      toast(e.message);
+    }
+  },
   hideStrip: () => hideStrip(),
   openStripChat() {
     hideStrip();

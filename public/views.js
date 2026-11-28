@@ -170,6 +170,9 @@ function planOverview(plan) {
     parts.push(`<div class="card"><h3>Studio</h3>${(plan.study.exams || []).map((e) => `<p class="small" style="margin-top:6px">${esc(e.name)}${e.date ? " · " + itDate(e.date, false) : ""}</p>`).join("")}${plan.study.thesis ? `<p class="small" style="margin-top:6px">${esc(plan.study.thesis.title)}${plan.study.thesis.deadline ? " · consegna " + itDate(plan.study.thesis.deadline, false) : ""} · ${plan.study.thesis.chapters.length} capitoli</p>` : ""}</div>`);
   if (plan.goals?.length)
     parts.push(`<div class="card"><h3>Obiettivi</h3>${plan.goals.map((g) => `<p style="margin-top:8px"><b>${esc(g.title)}</b>${g.deadline ? ` <span class="muted small">entro ${itDate(g.deadline, false)}</span>` : ""}</p><p class="small muted">${g.milestones.map((m) => esc(m.title)).join(" → ")}</p>`).join("")}</div>`);
+  if (plan.missions?.length)
+    parts.push(`<div class="card"><h3>Missioni</h3>${plan.missions.map((m) => `<p style="margin-top:8px"><b>${esc(m.title)}</b>${m.deadline ? ` <span class="muted small">entro ${itDate(m.deadline, false)}</span>` : ""}</p><p class="small muted">${m.steps.length} tappe · prima: ${esc(m.steps[0]?.title || "")}</p>`).join("")}</div>`);
+  if (plan.body) parts.push(`<div class="card"><h3>Corpo</h3><p class="small muted" style="margin-top:6px">Obiettivo: ${esc(plan.body.goal)}${plan.body.limitation ? " · " + esc(plan.body.limitation) : ""}</p></div>`);
   if (plan.languages?.length) parts.push(`<div class="card"><h3>Lingue</h3><p class="small muted" style="margin-top:6px">${plan.languages.map((l) => `${esc(l.name)} (${esc(l.level)})${l.goal ? ": " + esc(l.goal) : ""}`).join("<br>")}</p></div>`);
   return parts.join("");
 }
