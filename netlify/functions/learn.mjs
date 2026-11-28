@@ -181,7 +181,7 @@ export default async (req) => {
     return json({ ok: true, ...extra, state: await snapshot(uid) });
   } catch (e) {
     console.error("learn error", e);
-    return fail(e.message || "Errore", 500);
+    return fail(/credit balance|billing|quota|insufficient/i.test(String(e?.message || "")) ? "Crediti AI finiti: ricaricali per far ripartire il coach." : e.message || "Errore", 500);
   }
 };
 

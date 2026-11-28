@@ -39,7 +39,10 @@ export default async (req) => {
     return json({ reply: r.reply, effects: r.effects.map((e) => ({ type: e.type })), state: await snapshot(uid, b.viewDate) });
   } catch (e) {
     console.error("chat error", e);
-    const msg = e?.status === 401 || e?.status === 403
+    const credit = /credit balance|billing|quota|insufficient/i.test(String(e?.message || ""));
+    const msg = credit
+      ? "Crediti AI finiti: ricaricali (o collega i crediti del tuo piano) per far ripartire il coach."
+      : e?.status === 401 || e?.status === 403
       ? "Il coach non è configurato (chiave AI mancante o non valida)."
       : e?.status === 429
         ? "Il coach è sovraccarico, riprova tra un minuto."

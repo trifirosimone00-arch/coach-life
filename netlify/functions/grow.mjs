@@ -119,7 +119,7 @@ export default async (req) => {
     return json({ ok: true, ...out, state: await snapshot(uid) });
   } catch (e) {
     console.error("grow error", b.kind, e);
-    const msg = e?.status === 429 ? "Il coach è sovraccarico, riprova tra un minuto." : e?.status ? "Il coach non ha risposto, riprova." : e.message || "Errore";
+    const msg = /credit balance|billing|quota|insufficient/i.test(String(e?.message || "")) ? "Crediti AI finiti: ricaricali per far ripartire il coach." : e?.status === 429 ? "Il coach è sovraccarico, riprova tra un minuto." : e?.status ? "Il coach non ha risposto, riprova." : e.message || "Errore";
     return fail(msg, 400);
   }
 };
