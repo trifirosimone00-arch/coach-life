@@ -527,3 +527,7 @@ body[data-sec="soldi"] { --acc: #fbbf24; }
 @keyframes listen { 50% { transform: scale(1.08); filter: drop-shadow(0 0 22px var(--acc)); } }
 .fab .fab-mic { right: -4px; bottom: 6px; background: var(--acc); color: #041018; border-color: var(--bg); }
 .cp-dot.mascot { width: 34px; height: 46px; border-radius: 0; }
+
+/* Tieni premuto per parlare: niente menu dell'immagine, zoom o scorrimento che interrompono la registrazione */
+.mic, .fab { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.fab img, .fab .fab-body, .mic * { pointer-events: none; -webkit-user-drag: none; }

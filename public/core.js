@@ -445,7 +445,17 @@ document.addEventListener("pointerup", (e) => {
     setTimeout(() => $("#cmp-sheet")?.focus(), 250);
   }
 });
-document.addEventListener("pointercancel", micRelease);
+// Su iPhone una pressione lunga a volte viene "annullata" dal sistema: non chiudo la registrazione,
+// continuo ad ascoltare e si invia con un altro tocco.
+document.addEventListener("pointercancel", () => {
+  fabHeld = false;
+  if (!Voice.pressAt && !Voice.rec) return;
+  Voice.pressAt = 0;
+  if (Voice.rec) {
+    Voice.tapMode = true;
+    showRecHint(true);
+  }
+});
 document.addEventListener("contextmenu", (e) => e.target.closest(".mic") && e.preventDefault());
 
 // ---------- Voce: lettura ad alta voce ----------
