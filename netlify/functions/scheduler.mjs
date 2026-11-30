@@ -2,7 +2,7 @@
 import { getJSON, update, K } from "../lib/db.mjs";
 import { env } from "../lib/http.mjs";
 import { nowParts, toMin, addDays, lastDayOfMonth } from "../lib/time.mjs";
-import { defaultProfile, defaultPlan, defaultDay, itemsForDate, smokingLimit, closeDay, autoStarts } from "../lib/plan.mjs";
+import { defaultProfile, defaultPlan, defaultDay, itemsForDate, smokingLimit, closeDay, autoStarts, dayMin } from "../lib/plan.mjs";
 import { sendPush } from "../lib/push.mjs";
 import { appendChat } from "../lib/actions.mjs";
 import { startJob } from "../lib/jobs.mjs";
@@ -54,14 +54,16 @@ export async function processUser(uid, at, origin) {
   const tz = profile.tz || "Europe/Rome";
   const now = nowParts(tz, at);
   const date = now.date;
-  const mins = now.minutes;
+  // dopo mezzanotte (fino alle 4) i minuti continuano oltre le 24:00, come gli orari della serata
+  const mins = now.minutes < 240 ? now.minutes + 1440 : now.minutes;
   const s = profile.settings || {};
   const tone = s.tone || "severo";
   const nagEvery = Math.max(3, Number(s.nagEvery) || 5);
   const nagMax = Math.max(1, Number(s.nagMax) || 12);
 
   // Chiudi la giornata di ieri (serie)
-  if (mins < 120) await closeDay(uid, plan, addDays(date, -1));
+  // il giorno prima si chiude all'inizio della nuova giornata (dalle 4 di notte)
+  if (mins >= 240 && mins < 360) await closeDay(uid, plan, addDays(date, -1));
 
   const day = await getJSON(K.day(uid, date), defaultDay);
   const items = itemsForDate(plan, date, day);
@@ -77,9 +79,9 @@ export async function processUser(uid, at, origin) {
   for (const it of items) {
     const st = day.items[it.id] || {};
     const ch = {};
-    const startM = toMin(it.start);
+    const startM = it.start ? dayMin(it.start) : null;
     if (startM === null) continue;
-    const endM = toMin(it.end);
+    const endM = it.end ? dayMin(it.end) : null;
     const status = st.status;
     if (status === "done" || status === "skipped") continue;
 

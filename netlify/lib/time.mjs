@@ -18,6 +18,15 @@ export function nowParts(tz = "Europe/Rome", at = realNow()) {
   const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
   const hour = Number(p.hour) % 24;
   const minute = Number(p.minute);
+  // La giornata finisce alle 4 di notte: tra mezzanotte e le 4 si è ancora nella sera del giorno prima
+  // (stesso confine usato per gli orari dopo mezzanotte, es. 00:45 = fine serata).
+  if (hour < 4) {
+    const q = Object.fromEntries(f.formatToParts(new Date(at.getTime() - 5 * 3600 * 1000)).map((x) => [x.type, x.value]));
+    p.year = q.year;
+    p.month = q.month;
+    p.day = q.day;
+    p.weekday = q.weekday;
+  }
   const date = `${p.year}-${p.month}-${p.day}`;
   return {
     date,

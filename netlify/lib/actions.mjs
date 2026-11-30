@@ -3,6 +3,7 @@ import { getJSON, setJSON, update, K, shortId } from "./db.mjs";
 import { nowParts, toMin } from "./time.mjs";
 import {
   itemsForDate, getDay, addPoints, addLogs, defaultPlan, defaultProfile, normTask, applyRoutineOps, defaultDay,
+  dayMin,
 } from "./plan.mjs";
 
 const AUTO_LOG = {
@@ -28,8 +29,9 @@ export async function setItemStatus(uid, { date, itemId, status, rating, note, r
   if (status === "started") {
     cur.status = "started";
     cur.startedAt = cur.startedAt || Date.now();
-    const s = toMin(item.start);
-    if (!prev.startBonus && date === now.date && s !== null && now.minutes - s <= 10 && now.minutes - s >= -15) {
+    const s = item.start ? dayMin(item.start) : null;
+    const nm = now.minutes < 240 ? now.minutes + 1440 : now.minutes;
+    if (!prev.startBonus && date === now.date && s !== null && nm - s <= 10 && nm - s >= -15) {
       cur.startBonus = true;
       delta += 5;
       msgs.push("+5 puntualità");
@@ -37,7 +39,7 @@ export async function setItemStatus(uid, { date, itemId, status, rating, note, r
   } else if (status === "snoozed") {
     const mins = Number(snoozeMinutes) || 15;
     cur.status = "snoozed";
-    cur.snoozeUntil = (date === now.date ? now.minutes : toMin(item.start) || 0) + mins;
+    cur.snoozeUntil = (date === now.date ? (now.minutes < 240 ? now.minutes + 1440 : now.minutes) : item.start ? dayMin(item.start) : 0) + mins;
     cur.snoozeCount = (prev.snoozeCount || 0) + 1;
     cur.snoozeNotified = false;
     cur.pings = 0;
