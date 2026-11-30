@@ -6,7 +6,7 @@ import { defaultProfile, defaultPlan, defaultGame } from "./plan.mjs";
 const scryptAsync = promisify(scrypt);
 const SESSION_DAYS = 120;
 
-async function hashPassword(password, salt = randomBytes(16).toString("hex")) {
+export async function hashPassword(password, salt = randomBytes(16).toString("hex")) {
   const key = await scryptAsync(password, salt, 64);
   return `${salt}:${key.toString("hex")}`;
 }

@@ -5,6 +5,7 @@
 import { enqueueJob, takeJobs, requeueJob, ensureSchema, getStore } from "./blobs-d1.mjs";
 import { generateVAPIDKeys } from "./webpush.mjs";
 import { migrate } from "./migrate.mjs";
+import { reset } from "./reset.mjs";
 import spagnoloEnc from "../netlify/private/spagnolo.enc";
 
 import * as action from "../netlify/functions/action.mjs";
@@ -81,6 +82,7 @@ export default {
     try {
       await boot(env);
       if (url.pathname === "/api/migrate") return await migrate(req, env);
+      if (url.pathname === "/api/reset") return await reset(req, env);
       for (const r of ROUTES) {
         const m = url.pathname.match(r.re);
         if (!m) continue;
