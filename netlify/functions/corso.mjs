@@ -10,16 +10,20 @@ import { env } from "../lib/http.mjs";
 const FILES = { spagnolo: "spagnolo.enc" };
 
 // Il corso è salvato cifrato nel repository (che è pubblico): la chiave sta solo su Netlify.
-function decrypt(b64) {
-  const key = Buffer.from(env("PRIVATE_COURSE_KEY", "") || "", "base64");
-  if (key.length !== 32) return null;
+// WebCrypto: funziona sia su Netlify sia su Cloudflare
+async function decrypt(b64) {
+  const keyBytes = Buffer.from(env("PRIVATE_COURSE_KEY", "") || "", "base64");
+  if (keyBytes.length !== 32) return null;
   const raw = Buffer.from(b64.trim(), "base64");
-  const d = crypto.createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
-  d.setAuthTag(raw.subarray(12, 28));
-  return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8");
+  const key = await globalThis.crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+  // AES-GCM di WebCrypto vuole il tag in fondo: [testo cifrato | tag]
+  const data = Buffer.concat([raw.subarray(28), raw.subarray(12, 28)]);
+  const out = await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.subarray(0, 12) }, key, data);
+  return Buffer.from(out).toString("utf8");
 }
 
 function readFile(name) {
+  if (globalThis.__cfPrivate?.[name]) return globalThis.__cfPrivate[name];
   const tries = [path.resolve(process.cwd(), "netlify/private", name), path.resolve(path.dirname(new URL(import.meta.url).pathname), "../private", name)];
   for (const p of tries) {
     try {
@@ -45,7 +49,7 @@ export default async (req, context) => {
   let html = null;
   try {
     const enc = readFile(FILES[id]);
-    html = enc ? decrypt(enc) : null;
+    html = enc ? await decrypt(enc) : null;
   } catch (e) {
     console.error("corso decrypt", e?.message);
   }

@@ -11,6 +11,8 @@ export function workerSecret() {
 // Avvia un lavoro lungo (piano, report) nella funzione in background.
 export async function startJob(origin, uid, job, extra = {}) {
   await setJSON(K.job(uid), { job, status: "running", ts: Date.now() });
+  // Su Cloudflare i lavori lunghi vanno in coda e li esegue il timer (ogni minuto)
+  if (globalThis.__cfEnqueue) return globalThis.__cfEnqueue({ uid, job, ...extra });
   const res = await fetch(`${origin}/api/worker`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-worker-secret": workerSecret() },

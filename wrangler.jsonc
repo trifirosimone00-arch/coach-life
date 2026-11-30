@@ -1,0 +1,16 @@
+// Coach Life su Cloudflare Workers (account simonetrifiro2@gmail.com). Netlify resta come prima finché non si passa.
+{
+  "name": "coach-life",
+  "main": "cf/worker.mjs",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "alias": {
+    "@netlify/blobs": "./cf/blobs-d1.mjs",
+    "web-push": "./cf/webpush.mjs"
+  },
+  "rules": [{ "type": "Text", "globs": ["**/*.enc"], "fallthrough": true }],
+  "d1_databases": [{ "binding": "DB", "database_name": "coach-life-db" }],
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}
