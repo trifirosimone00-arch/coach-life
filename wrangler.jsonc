@@ -12,5 +12,7 @@
   "rules": [{ "type": "Text", "globs": ["**/*.enc"], "fallthrough": true }],
   "d1_databases": [{ "binding": "DB", "database_name": "coach-life-db" }],
   "triggers": { "crons": ["* * * * *"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // tiene le impostazioni messe a mano sul sito di Cloudflare quando pubblico da GitHub
+  "keep_vars": true
 }
