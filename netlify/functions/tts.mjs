@@ -31,7 +31,8 @@ export default async (req) => {
   const text = String(b.text || "").trim().slice(0, 1200);
   if (!text) return fail("Testo vuoto");
   const it = !b.lang || String(b.lang).startsWith("it");
-  const prompt = it ? `Leggi in italiano, con voce calda ma decisa da allenatore personale, ritmo naturale: ${text}` : `Read clearly and slowly, with a friendly natural voice, for a language learner: ${text}`;
+  // solo il testo da leggere: i modelli voce nuovi leggevano ad alta voce anche le istruzioni sul tono
+  const prompt = text;
   const key = env("COACH_GEMINI_KEY") || env("GEMINI_API_KEY");
   if (!key) return fail("Voce non disponibile", 502);
   // voce scelta dalla persona (o quella da provare nelle impostazioni)
