@@ -32,7 +32,11 @@ const pathKey = (key) => key.split("/").map(encodeURIComponent).join("/");
 export async function migrate(req, env) {
   const token = env.NETLIFY_TOKEN;
   const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
-  if (!token) return json({ error: "Copia non attiva: manca NETLIFY_TOKEN nelle impostazioni di Cloudflare." }, 403);
+  if (!token) {
+    // diagnostica: solo i NOMI delle impostazioni che il programma vede (mai i valori)
+    const names = Object.keys(env).filter((k) => typeof env[k] === "string").map((k) => JSON.stringify(k));
+    return json({ error: "Copia non attiva: manca NETLIFY_TOKEN nelle impostazioni di Cloudflare.", impostazioni_viste: names }, 403);
+  }
   if (req.method === "GET") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } });
   const store = getStore();
   const st = (await store.get("migrate/state", { type: "json" })) || { storeIdx: 0, cursor: null, queue: [], copied: 0, done: false };
