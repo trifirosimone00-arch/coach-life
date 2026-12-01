@@ -139,6 +139,7 @@ export async function buildContext(uid, opts = {}) {
   const mods = plan.modules || {};
   const auto = ctx_autoStartText(plan);
   if (auto) lines.push(`\nPARTONO DA SOLE (avvio automatico): ${auto}`);
+  if ((plan.activityLinks || []).length) lines.push(`\nCOSA SI APRE CON INIZIA: ${plan.activityLinks.map((r) => `${r.type} "${r.value}" → ${r.target}`).join(", ")}`);
   lines.push(`\nMODULI DELL'APP: ${Object.entries({ missioni: "Missioni", studio: "Studio", lingue: "Lingue", corpo: "Corpo", soldi: "Soldi", fumo: "Fumo", acqua: "Acqua" }).map(([k, l]) => `${l} ${mods[k] === false ? "spento" : "acceso"}`).join(", ")}. Voce del coach: ${profile.settings?.voiceReply === "sempre" ? "parla sempre" : "parla solo se la persona usa la voce"}.`);
   const courses = await getJSON(K.courses(uid), []);
   const cs = coursesForContext(courses);
@@ -434,6 +435,15 @@ TOOLS.push(
     input_schema: { type: "object", properties: {} },
   },
   {
+    name: "set_activity_link",
+    description: "Cosa si apre quando la persona preme Inizia su un'attività. Di base: titoli con spagnolo → corso Español en 30 días, inglese → percorso inglese, tesi → scheda tesi, smartswitch → smartswitchapp.it, palestra → allenamento. Usalo quando la persona chiede di collegare o scollegare qualcosa (es. 'quando inizio Formazione AI apri claude.ai'). type: title (parola nel titolo), category, id. target: spagnolo | inglese | tesi | palestra | none (non aprire niente) | course:<id corso> | url:https://... . action remove per togliere la regola.",
+    input_schema: {
+      type: "object",
+      properties: { action: { type: "string", enum: ["add", "remove"] }, type: { type: "string", enum: ["title", "category", "id"] }, value: { type: "string" }, target: { type: "string" } },
+      required: ["action", "type", "value"],
+    },
+  },
+  {
     name: "set_auto_start",
     description: "Avvio automatico: le attività che corrispondono alla regola partono da sole all'orario (la notifica arriva lo stesso, ma senza solleciti). Usalo SOLO quando la persona lo chiede. type: category (es. sociale, coppia, commissione), title (parola nel titolo, es. 'uscita'), id (una singola attività o impegno). action add per aggiungere, remove per togliere. La regola vale per sempre, anche per le prossime attività uguali.",
     input_schema: {
@@ -625,6 +635,22 @@ async function execTool(uid, ctx, name, input, effects) {
     }
     case "get_costs":
       return await usageSummary(3);
+    case "set_activity_link": {
+      const value = String(input.value || "").trim();
+      const target = String(input.target || "").trim();
+      if (!value) throw new Error("Manca l'attività");
+      if (input.action !== "remove" && !/^(spagnolo|inglese|tesi|palestra|none|course:[\w-]+|url:https?:\/\/\S+)$/.test(target)) throw new Error("Collegamento non valido");
+      let rules = [];
+      await update(K.plan(uid), defaultPlan, (p) => {
+        const list = (p.activityLinks || []).filter((r) => !(r.type === input.type && r.value.toLowerCase() === value.toLowerCase()));
+        if (input.action !== "remove") list.push({ type: input.type, value, target });
+        p.activityLinks = list;
+        rules = list;
+        return p;
+      });
+      effects.push({ type: "routine" });
+      return { ok: true, rules };
+    }
     case "set_auto_start": {
       const value = String(input.value || "").trim();
       if (!value) throw new Error("Manca cosa avviare");

@@ -157,6 +157,55 @@ async function rpTurn(text, extra = {}) {
   }
 }
 
+// Cosa aprire quando inizi un'attività (regole del coach, poi quelle di base dal titolo)
+function activityTarget(it) {
+  if (!it) return null;
+  const t = String(it.title || "").toLowerCase();
+  const rule = (S.data.plan?.activityLinks || []).find((r) => {
+    const v = String(r.value || "").toLowerCase();
+    return (r.type === "id" && (it.id === r.value || it.routineId === r.value)) || (r.type === "title" && v && t.includes(v)) || (r.type === "category" && it.category === r.value);
+  });
+  if (rule) return rule.target === "none" ? null : rule.target;
+  if (/spagn|españ|espan/.test(t)) return "spagnolo";
+  if (/ingles|english/.test(t)) return "inglese";
+  if (/\btesi\b|thesis/.test(t)) return "tesi";
+  if (/smart ?switch/.test(t)) return "url:https://smartswitchapp.it";
+  return null;
+}
+function openTarget(target) {
+  if (!target) return false;
+  const langs = S.data.plan?.languages || [];
+  if (target === "spagnolo") {
+    if ((S.data.privateCourses || []).some((c) => c.id === "spagnolo")) ACTIONS.openPrivate({ dataset: { id: "spagnolo" } });
+    else if (langs.some((l) => l.code === "es")) ACTIONS.openLanguage({ dataset: { code: "es" } });
+    else return false;
+    return true;
+  }
+  if (target === "inglese") {
+    const en = langs.find((l) => String(l.code).startsWith("en"));
+    if (!en) return false;
+    ACTIONS.openLanguage({ dataset: { code: en.code } });
+    return true;
+  }
+  if (target === "tesi") {
+    if (!S.data.plan?.study?.thesis) return false;
+    openSheet("thesis");
+    return true;
+  }
+  if (target.startsWith("course:")) {
+    ACTIONS.openCourse({ dataset: { id: target.slice(7) } });
+    return true;
+  }
+  if (target.startsWith("url:")) {
+    // su iPhone un'altra pagina si apre sopra l'app; con "Fine" si torna qui
+    location.href = target.slice(4);
+    return true;
+  }
+  return false; // "palestra" e il resto: modalità attività normale
+}
+window.activityTarget = activityTarget;
+window.openTarget = openTarget;
+
 Object.assign(ACTIONS, {
   pickVoice: async (el) => {
     await act("settings", { settings: { voice: el.dataset.v } });

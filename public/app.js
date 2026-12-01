@@ -142,6 +142,8 @@ const ACTIONS = {
     await setStatus(el.dataset.id, el.dataset.date, "started");
     closeSheet();
     const it = S.data.todayItems.find((i) => i.id === el.dataset.id);
+    // va direttamente a quello che devi fare (es. Spagnolo → il corso)
+    if (openTarget(activityTarget(it))) return;
     if (it && (it.workoutId || ["sport", "studio", "lingua", "progetto"].includes(it.category))) openSheet("activity", { id: it.id });
   },
   async snoozeItem(el) {
@@ -191,6 +193,8 @@ const ACTIONS = {
     renderSheet();
   },
   activityMode(el) {
+    const it = S.data.todayItems.find((i) => i.id === el.dataset.id);
+    if (openTarget(activityTarget(it))) return;
     openSheet("activity", { id: el.dataset.id });
   },
   toggleSet(el) {
