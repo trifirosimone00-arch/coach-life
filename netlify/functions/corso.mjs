@@ -47,7 +47,12 @@ export default async (req, context) => {
   const profile = await getJSON(K.profile(uid), {});
   if (!canSeePrivate(profile.email)) return page("Questo corso è personale.");
   let html = null;
+  // Versione aggiornata del corso salvata nel tuo account (se c'è), altrimenti quella cifrata del repository
   try {
+    const mine = await getJSON(`users/${uid}/kv/corso_${id}`, null);
+    if (typeof mine === "string" && mine.startsWith("<")) html = mine;
+  } catch {}
+  if (!html) try {
     const enc = readFile(FILES[id]);
     html = enc ? await decrypt(enc) : null;
   } catch (e) {

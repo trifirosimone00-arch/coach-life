@@ -3,7 +3,8 @@ import { userFrom } from "../lib/auth.mjs";
 import { getJSON, setJSON } from "../lib/db.mjs";
 import { json, fail, body } from "../lib/http.mjs";
 
-const KEYS = ["spagnolo"];
+// spagnolo: progressi · spagnolo_backup: copia dei progressi vecchi · corso_spagnolo: versione aggiornata del corso (solo tua)
+const KEYS = ["spagnolo", "spagnolo_backup", "corso_spagnolo"];
 const key = (uid, k) => `users/${uid}/kv/${k}`;
 
 export default async (req) => {
